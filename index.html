@@ -374,7 +374,11 @@ button.who:hover { background: color-mix(in oklab, var(--ink) 14%, var(--key)); 
 
 /* Focus and figures --------------------------------------------------- */
 
+/* The figures and goals sit over anything the board draws past its top, a comeback's keycaps
+   and the warmth of the build up, so their words stay readable. */
 .status {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1462,9 +1466,10 @@ label.row { cursor: pointer; }
 
 /* A touch screen has no Esc key, so there the way out stays on screen as a button. It sits
    in the space above the text, where it never covers words still to be typed, and where
-   a phone's on-screen keyboard can't hide it. */
+   a phone's on-screen keyboard can't hide it. Below it there's room for a tag or a quote of
+   two lines, which show above the text. */
 @media (pointer: coarse) {
-  :root[data-zoom="text"] .shell { padding-top: 68px; }
+  :root[data-zoom="text"] .shell { padding-top: 104px; }
   .zen-hint {
     top: 10px;
     bottom: auto;
@@ -1573,7 +1578,9 @@ label.row { cursor: pointer; }
 .quote.show { opacity: 1; transition-duration: 0.6s; }
 .quote-words { font-style: italic; }
 .quote:lang(zh) .quote-words { font-style: normal; }
-.quote-who { margin-left: 0.7em; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+.quote-who { margin-left: 0.7em; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+/* A tag takes the place of a quote at once, or the quote's fading words would show through it. */
+.flourish.show ~ .quote { visibility: hidden; }
 
 /* The perfect test that ends such a run gets a bigger tag with a tint and a second ring, a
    light along both rows of keys, keycaps from behind the text and, after a longer run, a glow
@@ -1583,8 +1590,8 @@ label.row { cursor: pointer; }
 .flourish.big::before { content: ""; position: absolute; inset: 0; border: 1.5px solid var(--good); border-radius: inherit; opacity: 0; }
 .flourish.big.show::after { animation-name: flourish-ring-big; }
 .flourish.big.show::before { animation: flourish-ring-big 1.3s cubic-bezier(0.2, 0.7, 0.3, 1) 0.5s both; }
-.board.glow::before { animation: glow 2.2s ease-out; } /* ends where it began, so a build up to the daily goal carries on */
-.sparks { position: absolute; top: -110px; left: -40px; z-index: -1; width: calc(100% + 80px); height: calc(100% + 150px); pointer-events: none; }
+.board.glow:not(.charging)::before { animation: glow 2.2s ease-out; } /* never in place of the build up's aura */
+.sparks { position: absolute; top: -110px; left: -40px; z-index: -1; width: calc(100% + 80px); height: 150px; pointer-events: none; }
 
 @keyframes glow { 0% { opacity: 0; } 18% { opacity: 0.16; } 100% { opacity: 0; } }
 @keyframes flourish-ring-big { 0% { opacity: 0.8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.1, 1.8); } }
@@ -2045,10 +2052,14 @@ label.row { cursor: pointer; }
 }
 
 /* A comeback's tag is bigger than the Perfect tag, so on a phone it leaves out how long the
-   next test is, which the count under the text shows anyway. A long quote takes two lines
-   there, which only fit between the goals and the text a little smaller and closer to it. */
+   next test is, which the count under the text shows anyway. */
 @media (max-width: 480px) {
   .flourish.big .more { display: none; }
+}
+
+/* A long quote takes two lines on a narrow screen, which only fit between the goals and the
+   text a little smaller and closer to it. */
+@media (max-width: 600px) {
   .quote { bottom: calc(100% + 2px); font-size: 12px; line-height: 1.28; }
   .quote-who { font-size: 11px; }
 }
@@ -2709,7 +2720,7 @@ label.row { cursor: pointer; }
         <div class="row">
           <div class="row-text">
             <span class="row-label">Step up</span>
-            <span class="row-hint">Each day starts short, and every perfect test adds a word. Leave Top empty for no top, so it keeps growing, or set one it stops at. Down after is how many mistakes take one away, and 0 turns that off.</span>
+            <span class="row-hint">Each day starts short, and every perfect test adds a word. Leave Top empty for no top, so it keeps growing, or set the most words it grows to. Down after is how many mistakes take one away, and 0 turns that off.</span>
           </div>
           <div class="tool">
             <label class="step-num">Start <input class="num" id="set-step-start" type="number" min="1" max="1000" step="1" inputmode="numeric" data-setting="stepStart" aria-label="Words in the first Step up test of the day"></label>
@@ -2799,7 +2810,7 @@ label.row { cursor: pointer; }
         <label class="row" for="set-encourage">
           <span class="row-text">
             <span class="row-label">Encouragement</span>
-            <span class="row-hint">After three tries in a row with a mistake, a quote to keep you going, and a bigger celebration for the perfect test that ends them.</span>
+            <span class="row-hint">After three tries in a row with a mistake, a quote comes up to keep you going, and the perfect test that ends the run gets a bigger celebration.</span>
           </span>
           <input class="switch" id="set-encourage" type="checkbox" data-setting="encourage">
         </label>
@@ -4172,6 +4183,10 @@ function mergeSaves(mine, theirs, keepMine) {
   const newer = (theirs.savedAt || 0) > (mine.savedAt || 0) ? theirs : mine;
   const out = JSON.parse(JSON.stringify(newer));
   if (keepMine) out.settings = JSON.parse(JSON.stringify(mine.settings || {}));
+  // The migrations in hydrate only change settings, so the version goes with the settings
+  // kept. Otherwise settings from an older page would skip a migration they need, or ones
+  // chosen by hand on a newer page would be moved as if they were the old defaults.
+  if (keepMine && Number(mine.version) > 0) out.version = Number(mine.version);
   if (keepMine) out.drillBack = mine.drillBack || ""; // it goes with the settings, as it puts one back
   out.profiles = {};
   for (const id of new Set([...Object.keys(mine.profiles || {}), ...Object.keys(theirs.profiles || {})])) {
@@ -5178,8 +5193,10 @@ const POOLS = {
 // The first word is left to the usual draw, since Capitals turns its first letter into a
 // capital, and a weak letter typed only as a capital doesn't count toward that letter.
 function wordsText(s) {
-  const pool = POOLS[s.wordPool].words;
   const n = s.lessonWords;
+  // A test of one letter has no speed to measure, so a one word test (where Step up starts)
+  // never takes a word of one letter, like the a of the common word lists.
+  const pool = n === 1 ? POOLS[s.wordPool].words.filter((word) => word.length > 1) : POOLS[s.wordPool].words;
   const weak = s.weakBoost ? weakLetters(profile(), s) : [];
   const lists = weak.map((w) => [pool.filter((word) => word.includes(w.ch)), w.weakness]).filter(([list]) => list.length);
   const count = lists.length && n > 1 ? Math.max(1, Math.round(n * APP.weakShare)) : 0;
@@ -6661,9 +6678,12 @@ function failAttempt() {
   sound("miss");
   scheduleSave();
   renderPractice();
-  // The quote fades in while the failed try fades out.
+  // The quote fades in while the failed try fades out, and a tag from a test before goes.
   if (!L.warm) missRun += 1;
-  if (!checkGoals().length && !L.warm && quoteDue()) showQuote();
+  if (!checkGoals().length) {
+    if (!L.warm && quoteDue()) showQuote();
+    else endFlourish();
+  }
   const total = APP.coolDowns[state.settings.coolDown] || APP.coolDowns.medium;
   // Keys wait while the failed text fades out, and no longer. The new attempt takes keys
   // the moment it's in place, while it is still fading in. A goal celebration that just
@@ -6807,10 +6827,12 @@ function finishLesson() {
   // A goal celebration says more than a perfect test, so a test that reaches a goal shows that.
   // A quote says more than a word taken away, which the count under the text shows anyway.
   if (checkGoals().length) return;
-  if (perfect && run >= APP.comebackFrom && state.settings.encourage) flourishComeback(run, step, L.text);
+  // The keycaps of a Chinese comeback carry the letters its pinyin was typed with.
+  if (perfect && !L.warm && run >= APP.comebackFrom && state.settings.encourage) flourishComeback(run, step, L.zh ? L.zh.py.join("") : L.text);
   else if (perfect) flourishPerfect(perfectRun, step);
   else if (!L.warm && L.errors && quoteDue()) showQuote();
   else if (down) noteStepDown(L.missed, down);
+  else endFlourish(); // a tag from the test before isn't about this one
 }
 /* 8. Practice screen ------------------------------------------------------- */
 
@@ -7083,6 +7105,9 @@ let rowDrill = null;
 function renderSequence() {
   const s = state.settings;
   const p = profile();
+  // The keys are made anew, and new keys would run a light that's still on all over again.
+  el.sequence.classList.remove("shine");
+  el.sequenceMarks.classList.remove("shine");
   el.sequences.hidden = zhOn();
   el.sequence.hidden = zhOn();
   const adaptive = s.mode === "adaptive";
@@ -7377,6 +7402,13 @@ function cheerDetail(ids, wasDone) {
   return wasDone ? line : `${line} Your day is complete.`;
 }
 
+// Reads a line out to a screen reader, in the language it's written in.
+function readOut(text, lang) {
+  if (lang) el.announce.lang = lang;
+  else el.announce.removeAttribute("lang");
+  el.announce.textContent = text;
+}
+
 // Each goal has its own celebration, and the harder one gets the bigger. Clean typing, alone
 // or together with the daily typing goal, sets off the boom (see playBoom), and the daily
 // typing goal alone gets the slow release.
@@ -7386,12 +7418,12 @@ function celebrate(ids, wasDone) {
   const detail = cheerDetail(ids, wasDone);
   if (ids.includes("clean")) {
     const title = pickBoom();
-    el.announce.textContent = `${title} ${detail}`;
+    readOut(`${title} ${detail}`);
     playBoom(title, detail);
     return;
   }
   const title = pickCheer();
-  el.announce.textContent = `${title} ${detail}`;
+  readOut(`${title} ${detail}`);
   sound("release");
   playCheer(title, detail);
 }
@@ -7422,20 +7454,24 @@ function noteStepDown(missed, words) {
 // the words or the nodes that say them. Any tag takes the quote's place.
 function showFlourish(text, kind = "", ms = 2700) {
   const f = el.flourish;
-  clearTimeout(flourishTimer);
+  endFlourish();
   hideQuote();
   if (typeof text === "string") f.textContent = text;
   else f.replaceChildren(...text);
-  f.className = "flourish";
   void f.offsetWidth;
   if (kind) f.classList.add(kind);
   f.classList.add("show");
-  flourishTimer = setTimeout(() => {
-    f.className = "flourish";
-    el.sequence.classList.remove("shine");
-    el.sequenceMarks.classList.remove("shine");
-    el.board.classList.remove("glow");
-  }, ms);
+  flourishTimer = setTimeout(endFlourish, ms);
+}
+
+// Takes the tag away, with the light along the keys and the glow that came with it. A light
+// or a glow left on would run again whenever the keys are drawn again.
+function endFlourish() {
+  clearTimeout(flourishTimer);
+  el.flourish.className = "flourish";
+  el.sequence.classList.remove("shine");
+  el.sequenceMarks.classList.remove("shine");
+  el.board.classList.remove("glow");
 }
 
 function popGoal(box) {
@@ -7728,7 +7764,7 @@ const QUOTES = {
     ["We are what we repeatedly do. Excellence, then, is not an act, but a habit.", "Will Durant"],
     ["Our greatest glory is not in never falling, but in rising every time we fall.", "Oliver Goldsmith"],
     ["Ever tried. Ever failed. No matter. Try again. Fail again. Fail better.", "Samuel Beckett"],
-    ["Great works are performed not by strength but by perseverance.", "Samuel Johnson"],
+    ["Great works are performed not by strength, but perseverance.", "Samuel Johnson"],
     ["Practice is the best of all instructors.", "Publilius Syrus"],
     ["Drop by drop is the water pot filled.", "The Dhammapada"],
     ["Repetition is the mother of learning.", "Latin proverb"],
@@ -7746,21 +7782,21 @@ const QUOTES = {
     ["天下难事，必作于易。", "老子"],
     ["业精于勤，荒于嬉。", "韩愈"],
     ["有志者事竟成。", "《后汉书》"],
-    ["绳锯木断，水滴石穿。", "罗大经"],
+    ["绳锯木断，水滴石穿。", "《鹤林玉露》"],
     ["功崇惟志，业广惟勤。", "《尚书》"],
     ["宝剑锋从磨砺出，梅花香自苦寒来。", "《警世贤文》"],
     ["失败是成功之母。", "谚语"],
     ["熟能生巧。", "谚语"],
     ["只要功夫深，铁杵磨成针。", "谚语"],
-    ["冰冻三尺，非一日之寒。", "谚语"],
+    ["山重水复疑无路，柳暗花明又一村。", "陆游"],
   ],
 };
 
 // What the comeback says first, with more to say the longer the run was.
 const COMEBACKS = [
   ["There it is", "You got it", "That's the one", "Back on track"],
-  ["Worth every try", "Persistence pays", "You kept at it"],
-  ["What a comeback", "Never gave up", "Hard won"],
+  ["Worth every try", "Persistence pays off", "You kept at it"],
+  ["What a comeback", "You never gave up", "You earned it"],
 ];
 
 // A quote comes with every APP.quoteEvery tries in a row with a mistake, unless one is still up.
@@ -7792,15 +7828,14 @@ function showQuote() {
   const [words, who] = pickQuote();
   const q = el.quote;
   clearTimeout(quoteTimer);
-  clearTimeout(flourishTimer);
-  el.flourish.className = "flourish";
+  endFlourish();
   if (zhOn()) q.lang = "zh-Hans";
   else q.removeAttribute("lang");
   q.replaceChildren(node("span", "quote-words", words), node("span", "quote-who", who));
   q.classList.remove("show");
   void q.offsetWidth;
   q.classList.add("show");
-  el.announce.textContent = `${words} ${who}`;
+  readOut(`${words} ${who}`, q.lang);
   quoteTimer = setTimeout(hideQuote, APP.quoteShow);
 }
 
@@ -7816,11 +7851,13 @@ function hideQuote() {
 function flourishComeback(tries, step, typed) {
   const level = tries >= 10 ? 2 : tries >= 6 ? 1 : 0;
   const lines = COMEBACKS[level];
-  const parts = [node("span", null, `${lines[Math.floor(Math.random() * lines.length)]}, perfect after ${tries.toLocaleString("en-US")} tries`)];
+  // The perfect test is the try after the ones with a mistake.
+  const parts = [node("span", null, `${lines[Math.floor(Math.random() * lines.length)]}, perfect on try ${(tries + 1).toLocaleString("en-US")}`)];
   // How long the next test is shows under the text too, so a narrow screen leaves it out here.
   if (step > 0) parts.push(node("span", "more", `, now ${step.toLocaleString("en-US")} words`));
   else if (step < 0) parts.push(node("span", "more", `, at the top with ${topWords(state.settings).toLocaleString("en-US")} words`));
   showFlourish(parts, "big", 3500);
+  readOut(parts.map((part) => part.textContent).join(""));
   for (const row of [el.sequence, el.sequenceMarks]) {
     row.classList.remove("shine");
     void row.offsetWidth;
@@ -7830,7 +7867,8 @@ function flourishComeback(tries, step, typed) {
     sound("cheer");
     return;
   }
-  if (level) {
+  // While the board builds up to the daily goal, its glow would take the place of that one.
+  if (level && !el.board.classList.contains("charging")) {
     el.board.classList.remove("glow");
     void el.board.offsetWidth;
     el.board.classList.add("glow");
@@ -7842,9 +7880,10 @@ function flourishComeback(tries, step, typed) {
 let sparks = null; // the canvas the comeback's keycaps are drawn on, made the first time
 
 // Keycaps in the finger colors, with letters from the test you just got right, pop up from
-// behind the text and fall back out of sight. The canvas sits behind the text in the board, so
-// the next test stays readable. It reaches past the board on every side, so it's hidden while
-// nothing flies, and shrinks to one pixel then, since a canvas keeps its memory for its size.
+// the top of the text and fall back to it, fading as they land, so none comes down over the
+// words of the next test. The canvas sits behind the text in the board and covers a band above
+// it that reaches past the board on both sides, so it's hidden while nothing flies, and shrinks
+// to one pixel then, since a canvas keeps its memory for its size.
 function popCaps(count, typed) {
   if (!sparks) {
     sparks = { canvas: node("canvas", "sparks"), raf: 0 };
@@ -7856,8 +7895,10 @@ function popCaps(count, typed) {
   cancelAnimationFrame(c.raf);
   const canvas = c.canvas;
   canvas.hidden = false;
-  const box = canvas.getBoundingClientRect();
   const from = el.textWindow.getBoundingClientRect();
+  // The band ends 40px below the top of the text, wherever the text starts in the board.
+  canvas.style.height = `${Math.max(0, Math.round(from.top - el.board.getBoundingClientRect().top)) + 150}px`;
+  const box = canvas.getBoundingClientRect();
   const W = box.width;
   const H = box.height;
   const done = () => {
@@ -7884,7 +7925,7 @@ function popCaps(count, typed) {
     const vy = -(2.8 + Math.random() * 1.9);
     caps.push({
       x: from.left - box.left + from.width * (0.08 + Math.random() * 0.84),
-      y: top + size * (0.8 + Math.random() * 0.6),
+      y: top - size * 0.4,
       vx: (Math.random() - 0.5) * 2.4,
       vy,
       s: size * (0.75 + Math.random() * 0.5),
@@ -7895,7 +7936,7 @@ function popCaps(count, typed) {
       color: colors[i % colors.length] || "#999",
       ch: letters[Math.floor(Math.random() * letters.length)],
       age: -Math.random() * 14, // they don't all go at once
-      life: (-2 * vy) / 0.16 + 8 + Math.random() * 12, // back down behind the text, and a little past
+      life: (-2 * vy) / 0.16, // back down where it started
     });
   }
   let last = performance.now();
@@ -7914,7 +7955,7 @@ function popCaps(count, typed) {
       p.y += p.vy * dt;
       p.rot += p.spin * dt;
       p.flip += p.flipSpeed * dt;
-      drawCap(ctx, p, font, 0.9 * clamp(p.age / 6, 0, 1) * clamp((p.life - p.age) / 22, 0, 1));
+      drawCap(ctx, p, font, 0.9 * clamp(p.age / 6, 0, 1) * clamp((p.life - p.age) / 10, 0, 1));
     }
     if (alive) c.raf = requestAnimationFrame(frame);
     else done();
@@ -9438,7 +9479,7 @@ function sound(kind) {
         osc.type = "triangle";
         osc.frequency.setValueAtTime(f, at);
         g.gain.setValueAtTime(0.0001, at);
-        g.gain.exponentialRampToValueAtTime(0.13, at + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.07, at + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
         osc.connect(g).connect(audio.destination);
         osc.start(at);
@@ -11236,7 +11277,7 @@ function welcomeSteps() {
 
   const top = topWords(s);
   const start = Math.min(s.stepStart, top);
-  const upto = s.stepTop ? `up to ${top.toLocaleString("en-US")}` : "with no top, so see how far you can take it";
+  const upto = s.stepTop ? `up to ${top.toLocaleString("en-US")}` : "with no limit, so see how far you can take it";
   const grow = start >= top
     ? `Step up is set to start at its top, so every test has ${wordsOf(top)}. Lower Start in Settings, and each test with no mistakes adds a word until it gets there.`
     : `${s.mode === "step" ? "Each" : "In Step up, each"} day starts with ${start === 1 ? "a single word" : `a test of ${wordsOf(start)}`}, and every test with no mistakes adds a word, ${upto}. ${stepDownText(s)} Tomorrow starts short again.`;
@@ -11393,7 +11434,7 @@ function artStep(s) {
   });
   const scale = node("p", "wa-scale");
   scale.append(node("span", null, wordsOf(start)));
-  if (!flat) scale.append(node("span", null, s.stepTop ? wordsOf(top) : "No top"));
+  if (!flat) scale.append(node("span", null, s.stepTop ? wordsOf(top) : "No limit"));
   box.append(bars, scale);
   return box;
 }
@@ -13937,8 +13978,9 @@ function bindSettings() {
       let timer = 0;
       const commit = () => {
         clearTimeout(timer);
-        // A field that can be left empty, like Top, takes that to mean none.
-        const v = ctrl.dataset.none && !ctrl.value.trim() ? Number(ctrl.dataset.none) : parseInt(ctrl.value, 10);
+        // A field that can be left empty, like Top, takes that to mean none. One the browser
+        // can't read as a number (30e, say) reads as empty too, and changes nothing.
+        const v = ctrl.dataset.none && !ctrl.value.trim() && !ctrl.validity.badInput ? Number(ctrl.dataset.none) : parseInt(ctrl.value, 10);
         if (Number.isFinite(v)) setSetting(key, clamp(v, lo, hi));
         syncSettingsUI(true);
       };
