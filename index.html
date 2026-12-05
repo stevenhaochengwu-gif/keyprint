@@ -6530,6 +6530,7 @@ function startLesson(text, attempt = 1, drill = null, zh = null, passage = null)
     gaps: new Int16Array(text.length).fill(-1), // ms before each key that was right on the first try, -1 if not
     misses: [], // the first wrong key at each position that went wrong, as [index, key, ms before it]
     missed: 0,  // positions that went wrong, each counted once, for Step up's mistakes
+    untimed: 0, // Chinese characters typed before any time ran, which don't count toward speed
     afterBackspace: false,
     done: false,
     mode,
@@ -6735,8 +6736,9 @@ function finishLesson() {
   // any pause longer than APP.idleGap, as practice time does.
   const dur = Math.max(1, L.warm && L.active > 0 ? Math.min(L.last - L.start, L.active) : L.last - L.start);
   // A Chinese test's time starts with its first key in the input method, before the first
-  // character arrives, so every character counts toward its speed.
-  const chars = L.zh ? L.text.length : L.text.length - 1;
+  // character arrives, so every character counts toward its speed, apart from any that came
+  // with no key in the input method before them and started the clock themselves (see zhInput).
+  const chars = L.zh ? L.text.length - L.untimed : L.text.length - 1;
   const wpm = chars > 0 ? chars / 5 / (dur / 60000) : 0;
   const acc = L.strokes ? (L.strokes - L.errors) / L.strokes : 1;
   applyKeyStats(p, L);
@@ -6789,7 +6791,10 @@ function finishLesson() {
   if (unlocked) celebrateUnlock(unlocked);
   else if (finishedDoc) showToast(`You typed all of ${finishedDoc.title}. Starting again from the top.`);
   if (view === "progress") renderProgress();
-  const perfect = L.errors === 0 && L.text.length > 1;
+  // A perfect test has no mistakes and some typing that took time. A test of one letter has
+  // none, since its one key starts the clock, and nor does a Chinese test that came in all at
+  // once with no key in the input method before it.
+  const perfect = L.errors === 0 && chars > 0;
   perfectRun = perfect ? perfectRun + 1 : 0;
   // Tries in a row with a mistake bring a quote now and then, and the perfect test that ends
   // them a bigger moment (see Encouragement).
@@ -6801,8 +6806,8 @@ function finishLesson() {
   let step = 0;
   let down = 0;
   if (L.mode === "step") {
-    // A test of one letter typed right isn't a perfect test to celebrate, but it still grows
-    // Step up, or a day that starts at one word could keep a test of one letter.
+    // A test with no time to count, like one of a single key, isn't a perfect test to celebrate,
+    // but typed right it still grows Step up, or a day that starts at one word could stay there.
     const clean = L.errors === 0;
     const top = topWords(s);
     const was = stepWords();
@@ -16121,6 +16126,13 @@ function zhKey(ch) {
 // What an input method sends to a Chinese test. Characters and marks are typed, and letters
 // alone mean it's typing English.
 function zhInput(text) {
+  // Characters that come with no key in the input method before them, from handwriting, voice
+  // or a paste, start the test's clock themselves, so no time went into them and they don't
+  // count toward its speed. While they go in, that's the whole test, since one that ends among
+  // them was typed in no time at all, and then it's the part they typed.
+  const L = lesson;
+  const untimed = Boolean(L && L.zh && !L.done && !L.start);
+  if (untimed) L.untimed = L.text.length;
   let letters = 0;
   let typed = false;
   for (const ch of text) {
@@ -16130,6 +16142,7 @@ function zhInput(text) {
       typed = true;
     }
   }
+  if (untimed) L.untimed = L.pos;
   if (typed || !letters) return;
   plainKeys += letters;
   if (plainKeys >= 2 && followInput("en")) return;
