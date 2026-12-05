@@ -6530,7 +6530,10 @@ function startLesson(text, attempt = 1, drill = null, zh = null, passage = null)
     gaps: new Int16Array(text.length).fill(-1), // ms before each key that was right on the first try, -1 if not
     misses: [], // the first wrong key at each position that went wrong, as [index, key, ms before it]
     missed: 0,  // positions that went wrong, each counted once, for Step up's mistakes
-    untimed: 0, // Chinese characters typed before any time ran, which don't count toward speed
+    untimed: 0, // characters that came in before any time ran, which don't count toward speed
+    imeKeys: 0, // keys that went into the input method since the clock started
+    composed: false, // whether the input method has built a word since the clock started
+    imeLate: false, // whether the clock started while a word was already being spelled
     afterBackspace: false,
     done: false,
     mode,
@@ -6736,32 +6739,39 @@ function finishLesson() {
   // any pause longer than APP.idleGap, as practice time does.
   const dur = Math.max(1, L.warm && L.active > 0 ? Math.min(L.last - L.start, L.active) : L.last - L.start);
   // A Chinese test's time starts with its first key in the input method, before the first
-  // character arrives, so every character counts toward its speed, apart from any that came
-  // with no key in the input method before them and started the clock themselves (see zhInput).
-  const chars = L.zh ? L.text.length - L.untimed : L.text.length - 1;
+  // character arrives, so every character counts toward its speed. An English test's time
+  // starts with its first key, so that one doesn't. Nor do characters that came in before any
+  // time ran, like a word swiped on a phone or a commit with no spelling before it (see typeRun).
+  const chars = L.text.length - (L.zh ? L.untimed : Math.max(1, L.untimed));
   const wpm = chars > 0 ? chars / 5 / (dur / 60000) : 0;
   const acc = L.strokes ? (L.strokes - L.errors) / L.strokes : 1;
   applyKeyStats(p, L);
   L.counted = true;
-  // A Chinese test has no letters of its own, so it keeps no letter detail or keystrokes,
-  // and unfinished English attempts wait for the next English test.
-  const early = !L.zh && unfinished && unfinished.layout === L.layout ? unfinished.parts : [];
-  if (!L.zh) unfinished = null;
-  // My text keeps no keystrokes, since its words are yours and must go when the text does.
-  const detailParts = L.mode === "custom" || L.zh ? early : [...early, keyDetail(L)];
-  p.history.push({
-    ts: Date.now(),
-    wpm: round(wpm, 1),
-    acc: round(acc, 4),
-    dur: Math.round(dur),
-    words: L.words,
-    mode: L.mode,
-    tries: L.attempt,
-    ...(L.zh ? { lang: "zh" } : testDetail(L)),
-    ...(detailParts.length ? joinDetail(detailParts) : {}),
-  });
-  if (p.history.length > APP.historyLimit) p.history.splice(0, p.history.length - APP.historyLimit);
-  trimDetail(p.history);
+  // A test with no time to count, like one that came in all at once, has no speed, so it isn't
+  // saved as a test, where a speed of 0 would pull your figures down. What it does for Step up
+  // and today's goals still counts.
+  const timed = chars > 0;
+  if (timed) {
+    // A Chinese test has no letters of its own, so it keeps no letter detail or keystrokes,
+    // and unfinished English attempts wait for the next English test.
+    const early = !L.zh && unfinished && unfinished.layout === L.layout ? unfinished.parts : [];
+    if (!L.zh) unfinished = null;
+    // My text keeps no keystrokes, since its words are yours and must go when the text does.
+    const detailParts = L.mode === "custom" || L.zh ? early : [...early, keyDetail(L)];
+    p.history.push({
+      ts: Date.now(),
+      wpm: round(wpm, 1),
+      acc: round(acc, 4),
+      dur: Math.round(dur),
+      words: L.words,
+      mode: L.mode,
+      tries: L.attempt,
+      ...(L.zh ? { lang: "zh" } : testDetail(L)),
+      ...(detailParts.length ? joinDetail(detailParts) : {}),
+    });
+    if (p.history.length > APP.historyLimit) p.history.splice(0, p.history.length - APP.historyLimit);
+    trimDetail(p.history);
+  }
   if (L.errors === 0 && L.active > 0) addClean(L.active);
 
   let unlocked = null;
@@ -6787,14 +6797,13 @@ function finishLesson() {
   scheduleSave();
   renderPractice();
   refreshKeyboard();
-  flashFigures();
+  if (timed) flashFigures();
   if (unlocked) celebrateUnlock(unlocked);
   else if (finishedDoc) showToast(`You typed all of ${finishedDoc.title}. Starting again from the top.`);
   if (view === "progress") renderProgress();
   // A perfect test has no mistakes and some typing that took time. A test of one letter has
-  // none, since its one key starts the clock, and nor does a Chinese test that came in all at
-  // once with no key in the input method before it.
-  const perfect = L.errors === 0 && chars > 0;
+  // none, since its one key starts the clock, and nor does one that came in all at once.
+  const perfect = L.errors === 0 && timed;
   perfectRun = perfect ? perfectRun + 1 : 0;
   // Tries in a row with a mistake bring a quote now and then, and the perfect test that ends
   // them a bigger moment (see Encouragement).
@@ -6806,8 +6815,9 @@ function finishLesson() {
   let step = 0;
   let down = 0;
   if (L.mode === "step") {
-    // A test with no time to count, like one of a single key, isn't a perfect test to celebrate,
-    // but typed right it still grows Step up, or a day that starts at one word could stay there.
+    // A test with no time to count, like one of a single key or a word swiped on a phone, isn't
+    // a perfect test to celebrate, but typed right it still grows Step up, or a day that starts
+    // at one word could stay there.
     const clean = L.errors === 0;
     const top = topWords(s);
     const was = stepWords();
@@ -16067,9 +16077,11 @@ function imeKey(e) {
   return e.keyCode === 229 && e.key !== "Backspace";
 }
 
-// Keys going into the input method are typing too. They count toward practice time, and
-// the first one starts the test's clock.
-function imeActivity() {
+// Keys going into the input method are typing too, and so are the words it builds. They count
+// toward practice time, and the first of them starts the test's clock. The test also keeps
+// what the input method did after that, so typeRun can tell a word the clock saw being
+// spelled from one it didn't. key is true for a key, false for a composition.
+function imeActivity(key = false) {
   const L = lesson;
   plainKeys = 0;
   setInputNote("");
@@ -16082,8 +16094,11 @@ function imeActivity() {
     L.start = now;
     L.last = now;
     L.lastOk = now;
+    L.imeLate = composing && Boolean(imeText); // a word was already being spelled
     updateHands();
   }
+  if (key) L.imeKeys += 1;
+  if (composing) L.composed = true;
   markTyping();
 }
 
@@ -16110,8 +16125,30 @@ function zhMark(ch) {
   return ZH_KEYS[want] === ch ? want : ch;
 }
 
+// Characters that come in one go, from an input method, a phone's keyboard (a word swiped or a
+// suggestion tapped), a paste, or a tool that types for you. When nothing timed them before
+// they came, no time went into them, so they don't count toward the test's speed (see
+// finishLesson). That's when they start the clock themselves, and in Chinese also when the
+// clock's only start was one key with no composition after it, since Chrome on Android sends
+// a key just before each commit, or when the word was spelled while a celebration held the
+// keys. While they go in, they're the whole test, since one that ends among them was typed
+// in no time at all, and then they're the part they typed. What's left of them once the test
+// is done is dropped, so none of it starts the next test before you've seen it.
+function typeRun(chars, zh) {
+  const L = lesson;
+  if (!L || L.done) return;
+  const untimed = !L.start || (zh && !L.strokes && (L.imeLate || (!L.composed && L.imeKeys < 2)));
+  if (untimed) L.untimed = L.text.length;
+  for (const ch of chars) {
+    if (lesson !== L) break;
+    typeChar(zh ? zhMark(ch) : ch);
+  }
+  if (untimed) L.untimed = L.pos;
+}
+
 // A key typed straight into a Chinese test, with no input method taking it. A mark key types
-// its Chinese mark, and letters mean the input method is off or typing English.
+// its Chinese mark, and letters mean the input method is off or typing English. Anything
+// else, a character from a tool that types by key, goes in as a commit would.
 function zhKey(ch) {
   if (/[A-Za-z]/.test(ch)) {
     plainKeys += 1;
@@ -16120,30 +16157,20 @@ function zhKey(ch) {
     return;
   }
   if (!ch.trim() || /[0-9]/.test(ch)) return;
-  typeChar(zhMark(ch));
+  typeRun([ch], true);
 }
 
 // What an input method sends to a Chinese test. Characters and marks are typed, and letters
 // alone mean it's typing English.
 function zhInput(text) {
-  // Characters that come with no key in the input method before them, from handwriting, voice
-  // or a paste, start the test's clock themselves, so no time went into them and they don't
-  // count toward its speed. While they go in, that's the whole test, since one that ends among
-  // them was typed in no time at all, and then it's the part they typed.
-  const L = lesson;
-  const untimed = Boolean(L && L.zh && !L.done && !L.start);
-  if (untimed) L.untimed = L.text.length;
   let letters = 0;
-  let typed = false;
+  const chars = [];
   for (const ch of text) {
     if (/[A-Za-z]/.test(ch)) letters += 1;
-    else if (ch.trim() && !/[0-9]/.test(ch)) {
-      typeChar(zhMark(ch));
-      typed = true;
-    }
+    else if (ch.trim() && !/[0-9]/.test(ch)) chars.push(ch);
   }
-  if (untimed) L.untimed = L.pos;
-  if (typed || !letters) return;
+  if (chars.length) typeRun(chars, true);
+  if (chars.length || !letters) return;
   plainKeys += letters;
   if (plainKeys >= 2 && followInput("en")) return;
   setInputNote(LETTERS_NOTE);
@@ -16165,7 +16192,7 @@ function onKeyDown(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   // A key the input method takes is left to it. What it types comes through the hidden input.
   if (imeKey(e)) {
-    if (zhOn()) imeActivity();
+    if (zhOn()) imeActivity(true);
     return;
   }
   if (e.key === "Escape" && state.settings.zoom === "text") {
@@ -16228,7 +16255,7 @@ function onSinkInput() {
     if (!followInput("zh")) setInputNote(ZH_NOTE);
     return;
   }
-  for (const ch of v) typeChar(ch);
+  typeRun(v, false);
 }
 
 function bindEvents() {
