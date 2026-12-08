@@ -1554,9 +1554,9 @@ label.row { cursor: pointer; }
 
 /* Encouragement ------------------------------------------------------- */
 
-/* After three tries in a row with a mistake, a quote to keep you going fades in above the
-   text, in the middle of the band the Perfect tag uses, and stays a while. It never takes a
-   key or a click. */
+/* When a long test goes wrong near its end, or after three tries in a row with a mistake over
+   a minute of typing, a quote to keep you going fades in above the text, in the middle of the
+   band the Perfect tag uses, and stays a while. It never takes a key or a click. */
 .quote {
   position: absolute;
   right: 0;
@@ -2810,7 +2810,7 @@ label.row { cursor: pointer; }
         <label class="row" for="set-encourage">
           <span class="row-text">
             <span class="row-label">Encouragement</span>
-            <span class="row-hint">After three tries in a row with a mistake, a quote comes up to keep you going, and the perfect test that ends the run gets a bigger celebration.</span>
+            <span class="row-hint">A quote comes up to keep you going when a test of 20 seconds or more goes wrong only near the end, and after three tries in a row with a mistake over at least a minute of typing. The perfect test that ends such a run gets a bigger celebration.</span>
           </span>
           <input class="switch" id="set-encourage" type="checkbox" data-setting="encourage">
         </label>
@@ -3484,8 +3484,12 @@ const APP = {
   writeAskLen: 240,    // characters in one question, its pinyin included in Chinese, WRITE_ASK_CHARS in site-worker.js
   writeAskRate: 2.4,   // questions asked for each minute of warm-up, never fewer than 8 or more than writeAsks
   quoteEvery: 3,       // tries in a row with a mistake that bring a quote to keep you going, and as many more for the next
+  quoteAfter: 60000,   // ms of typing those tries take as well, counted as practice time is, and as much more for the next
   quoteShow: 12000,    // ms a quote stays above the text, unless a test with a tag of its own ends first
-  comebackFrom: 3,     // tries in a row with a mistake that make the perfect test after them a comeback, celebrated bigger
+  lateShare: 0.8,      // share of a test typed right before its first mistake that makes it a test lost near its end, worth a quote of its own
+  lateAfter: 20000,    // ms of typing that try takes as well, so a short test that goes wrong at its end brings none
+  comebackTries: [3, 6, 10],             // tries in a row with a mistake that make the perfect test after them a comeback, and a bigger one at each step
+  comebackTime: [60000, 120000, 180000], // ms of typing those tries take for each step as well
   cheerHold: 2000,     // ms at the start of a goal celebration when keys wait, so it can't vanish unseen
   chargeFrom: 0.75,    // share of the daily typing goal where the build up toward it begins
   boomHold: 3000,      // ms keys wait at the start of the clean typing goal's celebration, which has more to show
@@ -3506,7 +3510,7 @@ const DEFAULTS = {
   wordPool: "literary", // which word list Words tests use, see POOLS
   suddenDeath: false,   // one wrong key restarts the test
   coolDown: "medium",   // pause after that mistake, "short", "medium" or "long"
-  encourage: true,      // a quote after three tries in a row with a mistake, and a bigger moment for the perfect test after them
+  encourage: true,      // a quote when a long test goes wrong near its end or after three tries in a row with a mistake over a minute of typing, and a bigger moment for the perfect test after them
   weakBoost: true,      // Step up and Words tests lean on your weakest keys, outlined above the text
   averageOver: "all",   // averages on the practice screen cover "all", "last10" or "today"
   dailyGoal: 30,        // minutes of typing per day, 0 turns this goal off
@@ -6339,10 +6343,14 @@ function trackTime(now) {
   return gap;
 }
 
-// Each test also keeps its own typing time, so a clean finish can count toward clean typing.
+// Each test also keeps its own typing time, so a clean finish can count toward clean typing, and
+// all the practice time it took, the moment before its first key included, so a run of tries
+// with a mistake knows how long it has gone on (see Encouragement).
 function countTime(L, now) {
   const gap = trackTime(now);
-  if (L && L.start) L.active += gap;
+  if (!L) return;
+  L.spent += gap;
+  if (L.start) L.active += gap;
 }
 
 // Clean typing is time spent in tests finished without a single mistake.
@@ -6525,6 +6533,7 @@ function startLesson(text, attempt = 1, drill = null, zh = null, passage = null)
     errors: 0,
     samples: {},
     active: 0,  // typing time in this test, without long pauses
+    spent: 0,   // the same with the moment before the first key, for a run of tries with a mistake
     trail: [],  // wrong keys typed at the cursor, shown before it until the right key comes
     typed: [],  // what was typed at positions that went wrong, when mistakes move the cursor on
     gaps: new Int16Array(text.length).fill(-1), // ms before each key that was right on the first try, -1 if not
@@ -6683,9 +6692,10 @@ function failAttempt() {
   scheduleSave();
   renderPractice();
   // The quote fades in while the failed try fades out, and a tag from a test before goes.
-  if (!L.warm) missRun += 1;
+  if (!L.warm) addMiss(L);
+  const quote = !L.warm && takeQuote(L);
   if (!checkGoals().length) {
-    if (!L.warm && quoteDue()) showQuote();
+    if (quote) showQuote();
     else endFlourish();
   }
   const total = APP.coolDowns[state.settings.coolDown] || APP.coolDowns.medium;
@@ -6806,10 +6816,11 @@ function finishLesson() {
   const perfect = L.errors === 0 && timed;
   perfectRun = perfect ? perfectRun + 1 : 0;
   // Tries in a row with a mistake bring a quote now and then, and the perfect test that ends
-  // them a bigger moment (see Encouragement).
+  // them a bigger moment, once they've gone on long enough (see Encouragement).
   const run = missRun;
-  if (!L.warm && perfect) missRun = 0;
-  else if (!L.warm && L.errors) missRun += 1;
+  const comeback = comebackLevel(missRun, missMs);
+  if (!L.warm && perfect) endRun();
+  else if (!L.warm && L.errors) addMiss(L);
   // Step up grows a word after a perfect test and takes one away after stepDown mistakes,
   // each place in the text that went wrong counted once, as the dots under the text show.
   let step = 0;
@@ -6840,12 +6851,14 @@ function finishLesson() {
   // the first words. A goal reached here is celebrated after your next test.
   if (drafting()) return;
   // A goal celebration says more than a perfect test, so a test that reaches a goal shows that.
-  // A quote says more than a word taken away, which the count under the text shows anyway.
+  // A quote says more than a word taken away, which the count under the text shows anyway. A
+  // quote that a goal takes the place of counts as given, so the next one waits as it would.
+  const quote = !L.warm && L.errors > 0 && takeQuote(L);
   if (checkGoals().length) return;
   // The keycaps of a Chinese comeback carry the letters its pinyin was typed with.
-  if (perfect && !L.warm && run >= APP.comebackFrom && state.settings.encourage) flourishComeback(run, step, L.zh ? L.zh.py.join("") : L.text);
+  if (perfect && !L.warm && comeback >= 0 && state.settings.encourage) flourishComeback(run, step, L.zh ? L.zh.py.join("") : L.text, comeback);
   else if (perfect) flourishPerfect(perfectRun, step);
-  else if (!L.warm && L.errors && quoteDue()) showQuote();
+  else if (quote) showQuote();
   else if (down) noteStepDown(L.missed, down);
   else endFlourish(); // a tag from the test before isn't about this one
 }
@@ -7758,52 +7771,77 @@ function drawCap(ctx, p, font, alpha) {
 
 /* Encouragement ------------------------------------------------------------ */
 
-// Tries in a row that had a mistake, kept only while the page is open. A finished test with a
-// mistake counts, and so does a try that One mistake restarts ends or one you leave with Esc
-// or Tab after a mistake. A perfect test ends the run. Write's warm-up never counts, since its
-// questions are there to think about.
+// Tries in a row that had a mistake, kept only while the page is open, and how long they took.
+// A finished test with a mistake counts, and so does a try that One mistake restarts ends or one
+// you leave with Esc or Tab after a mistake. A perfect test ends the run. Write's warm-up never
+// counts, since its questions are there to think about. Mistakes can come thick and fast, so a
+// run is measured in time as well as tries. Its time is the practice time its own tries took,
+// as Typing today counts it, so a break doesn't count, and nor does a perfect test or writing
+// your piece in Write.
 let missRun = 0;
+let missMs = 0;
+let quotedRun = 0; // where the run was at the last quote, or at its start
+let quotedMs = 0;
 let quoteTimer = 0;
 let lastQuote = null;
 const quoteBags = { en: [], zh: [] }; // what's left to show, so no quote comes again before the rest have
 
-// Words to keep going on, in the language of the test.
+// Lines about falling short and going on, in the language of the test, in the spirit of the
+// ones Getting Over It reads out when you fall, and two of them are the game's own (Mary
+// Pickford's and Atticus's). The owner asked for uncommon ones, so there are no proverbs or
+// poster lines here, and then for none about climbing and a few about writing, which end each
+// list. Each was checked word for word against its source, in a published translation for the
+// ones written in neither English nor Chinese.
 const QUOTES = {
   en: [
-    ["Fall seven times, stand up eight.", "Japanese proverb"],
-    ["A journey of a thousand miles begins with a single step.", "Laozi"],
-    ["No great thing is created suddenly.", "Epictetus"],
-    ["For the things we have to learn before we can do them, we learn by doing them.", "Aristotle"],
-    ["Dripping water hollows out stone.", "Ovid"],
-    ["Diligence is the mother of good luck.", "Benjamin Franklin"],
-    ["We are what we repeatedly do. Excellence, then, is not an act, but a habit.", "Will Durant"],
-    ["Our greatest glory is not in never falling, but in rising every time we fall.", "Oliver Goldsmith"],
-    ["Ever tried. Ever failed. No matter. Try again. Fail again. Fail better.", "Samuel Beckett"],
-    ["Great works are performed not by strength, but perseverance.", "Samuel Johnson"],
-    ["Practice is the best of all instructors.", "Publilius Syrus"],
-    ["Drop by drop is the water pot filled.", "The Dhammapada"],
-    ["Repetition is the mother of learning.", "Latin proverb"],
-    ["He that can have patience can have what he will.", "Benjamin Franklin"],
-    ["Little by little, one goes far.", "Spanish proverb"],
-    ["Rome wasn't built in a day.", "Proverb"],
-    ["If at first you don't succeed, try, try again.", "Proverb"],
-    ["Well begun is half done.", "Proverb"],
+    ["This thing that we call \u201cfailure\u201d is not the falling down, but the staying down.", "Mary Pickford"],
+    ["She smiled in defeat with unconquerable eyes.", "Atticus"],
+    ["Some day, perhaps, remembering even this will be a pleasure.", "Virgil"],
+    ["You must go on, I can't go on, I'll go on.", "Samuel Beckett"],
+    ["Err and err and err again, but less and less and less.", "Piet Hein"],
+    ["The knack lies in learning how to throw yourself at the ground and miss.", "Douglas Adams"],
+    ["If a thing is worth doing, it is worth doing badly.", "G. K. Chesterton"],
+    ["Wisely and slow; they stumble that run fast.", "William Shakespeare"],
+    ["There is no easy way to the stars from earth.", "Seneca"],
+    ["Until the age of seventy, nothing that I drew was worthy of notice.", "Hokusai"],
+    ["When you lose every second point, on average, you learn not to dwell on every shot.", "Roger Federer"],
+    ["I am always doing what I can't do yet in order to learn how to do it.", "Vincent van Gogh"],
+    ["By time and toil we sever what strength and rage could never.", "Jean de La Fontaine"],
+    ["We made too many of the wrong mistakes.", "Yogi Berra"],
+    ["All the great speakers were bad speakers at first.", "Ralph Waldo Emerson"],
+    ["What I aspired to be, and was not, comforts me.", "Robert Browning"],
+    ["First forget inspiration. Habit is more dependable.", "Octavia E. Butler"],
+    ["Nothing will ever be attempted if all possible objections must be first overcome.", "Samuel Johnson"],
+    ["The art of life is more like the wrestler's art than the dancer's.", "Marcus Aurelius"],
+    ["I learn by going where I have to go.", "Theodore Roethke"],
+    ["We often discover what will do, by finding out what will not do.", "Samuel Smiles"],
+    ["All things excellent are as difficult as they are rare.", "Baruch Spinoza"],
+    ["Don't despair, not even over the fact that you don't despair.", "Franz Kafka"],
+    ["I use two fingers on the typewriter. I think it's unkind of you to ask.", "Dorothy Parker"],
+    ["I am not at all in a humour for writing; I must write on till I am.", "Jane Austen"],
+    ["I find something so bad I can't go on till I've put it right.", "Henry Green"],
+    ["Even rewriting's fun. You're getting somewhere, whether it seems to move or not.", "James Thurber"],
+    ["My pencils outlast their erasers.", "Vladimir Nabokov"],
+    ["A pen is useful, typing is also good. Keep putting words on the page.", "Anne Enright"],
   ],
   zh: [
-    ["千里之行，始于足下。", "老子"],
-    ["不积跬步，无以至千里。", "荀子"],
-    ["锲而不舍，金石可镂。", "荀子"],
-    ["学而时习之，不亦说乎？", "《论语》"],
-    ["天下难事，必作于易。", "老子"],
-    ["业精于勤，荒于嬉。", "韩愈"],
-    ["有志者事竟成。", "《后汉书》"],
-    ["绳锯木断，水滴石穿。", "《鹤林玉露》"],
-    ["功崇惟志，业广惟勤。", "《尚书》"],
-    ["宝剑锋从磨砺出，梅花香自苦寒来。", "《警世贤文》"],
-    ["失败是成功之母。", "谚语"],
-    ["熟能生巧。", "谚语"],
-    ["只要功夫深，铁杵磨成针。", "谚语"],
-    ["山重水复疑无路，柳暗花明又一村。", "陆游"],
+    ["还是跨进去，在刺丛里姑且走走。", "鲁迅"],
+    ["民之从事，常于几成而败之。慎终如始，则无败事。", "老子"],
+    ["正入万山圈子里，一山放出一山拦。", "杨万里"],
+    ["譬如为山，未成一篑，止，吾止也！", "《论语》"],
+    ["莫想小试便成功，那有这样容易事！", "胡适"],
+    ["发而不中，不怨胜己者，反求诸己而已矣。", "孟子"],
+    ["吟安一个字，捻断数茎须。", "卢延让"],
+    ["以瓦注者巧，以钩注者惮，以黄金注者殙。", "《庄子》"],
+    ["精而熟之，鬼将告之。非鬼告之也，精而熟之也。", "《吕氏春秋》"],
+    ["企者不立，跨者不行。", "老子"],
+    ["二句三年得，一吟双泪流。", "贾岛"],
+    ["志之难也，不在胜人，在自胜也。", "韩非子"],
+    ["纵令落后，纵令失败，但一定可以达到他所向的目标。", "鲁迅"],
+    ["宽着期限，紧着课程。", "朱熹"],
+    ["作诗自有稳当字，第思之未到耳。", "唐庚"],
+    ["七龄上学写鱼虫，七十挥毫尚未终。", "袁枚"],
+    ["每书字，尝自嫌其不佳，而见者或称其可取。", "欧阳修"],
   ],
 };
 
@@ -7814,16 +7852,61 @@ const COMEBACKS = [
   ["What a comeback", "You never gave up", "You earned it"],
 ];
 
-// A quote comes with every APP.quoteEvery tries in a row with a mistake, unless one is still up.
-const quoteDue = () => state.settings.encourage && missRun > 0 && missRun % APP.quoteEvery === 0 && !el.quote.classList.contains("show");
+// A try with a mistake adds itself to the run, with the time it took.
+function addMiss(L) {
+  missRun += 1;
+  missMs += L.spent;
+}
+
+// A perfect test ends the run.
+function endRun() {
+  missRun = 0;
+  missMs = 0;
+  quotedRun = 0;
+  quotedMs = 0;
+}
+
+// A quote comes once the run has gone on for APP.quoteEvery more tries and APP.quoteAfter more
+// time since it started or since the last quote, so a few quick tries in a row bring none, and
+// at once for a try L that was lost near its end (lateMiss), never while one is still up. Says
+// whether one is due, and if so counts it as given, which it is even when a goal reached by the
+// same try is celebrated in its place, so the run's next one waits as it would.
+function takeQuote(L) {
+  if (!state.settings.encourage || el.quote.classList.contains("show")) return false;
+  const run = missRun - quotedRun >= APP.quoteEvery && missMs - quotedMs >= APP.quoteAfter;
+  if (!run && !lateMiss(L)) return false;
+  quotedRun = missRun;
+  quotedMs = missMs;
+  return true;
+}
+
+// A mistake close to the end of a long test hurts most, so it brings a quote whatever the run.
+// The first place that went wrong came after APP.lateShare of the text was typed right, and the
+// try took APP.lateAfter of typing or more, so a short test that goes wrong at its end, or a
+// mistake early on, brings none.
+function lateMiss(L) {
+  if (!L || L.warm || !L.text.length) return false;
+  return L.errAt.indexOf(1) >= L.text.length * APP.lateShare && L.spent >= APP.lateAfter;
+}
+
+// How big a comeback the perfect test after a run gets, as a step of APP.comebackTries, or -1
+// for none. Each step needs its tries and its time (APP.comebackTime), so a few quick tries in a
+// row make no comeback, and a long run of quick ones no bigger one.
+function comebackLevel(tries, ms) {
+  let level = -1;
+  APP.comebackTries.forEach((n, i) => {
+    if (tries >= n && ms >= APP.comebackTime[i]) level = i;
+  });
+  return level;
+}
 
 // A try you leave with Esc or Tab after a mistake is a try with a mistake. Says whether a quote
 // is due once the next try is on screen.
 function leftTry() {
   const L = lesson;
   if (!L || L.done || L.warm || !L.errors) return false;
-  missRun += 1;
-  return quoteDue();
+  addMiss(L);
+  return takeQuote(L);
 }
 
 function pickQuote() {
@@ -7861,10 +7944,11 @@ function hideQuote() {
 
 // The perfect test that ends a run of tries with mistakes gets more than the Perfect tag, and
 // more the longer the run was. A bigger tag, light along both rows of keys, a rising chime and
-// keycaps that pop up from behind the text, with a glow on the board after six tries or more.
+// keycaps that pop up from behind the text, with a glow on the board from the second step on.
 // It stays well short of a goal's celebration, holds no keys and is over in under four seconds.
-function flourishComeback(tries, step, typed) {
-  const level = tries >= 10 ? 2 : tries >= 6 ? 1 : 0;
+// level is the step from comebackLevel, and left out it goes by the tries alone.
+function flourishComeback(tries, step, typed, level = comebackLevel(tries, Infinity)) {
+  level = clamp(level, 0, COMEBACKS.length - 1);
   const lines = COMEBACKS[level];
   // The perfect test is the try after the ones with a mistake.
   const parts = [node("span", null, `${lines[Math.floor(Math.random() * lines.length)]}, perfect on try ${(tries + 1).toLocaleString("en-US")}`)];
