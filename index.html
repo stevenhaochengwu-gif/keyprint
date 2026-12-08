@@ -1554,9 +1554,9 @@ label.row { cursor: pointer; }
 
 /* Encouragement ------------------------------------------------------- */
 
-/* After three tries in a row with a mistake, over a minute of typing, a quote to keep you
-   going fades in above the text, in the middle of the band the Perfect tag uses, and stays a
-   while. It never takes a key or a click. */
+/* When a long test goes wrong near its end, or after three tries in a row with a mistake over
+   a minute of typing, a quote to keep you going fades in above the text, in the middle of the
+   band the Perfect tag uses, and stays a while. It never takes a key or a click. */
 .quote {
   position: absolute;
   right: 0;
@@ -2810,7 +2810,7 @@ label.row { cursor: pointer; }
         <label class="row" for="set-encourage">
           <span class="row-text">
             <span class="row-label">Encouragement</span>
-            <span class="row-hint">After three tries in a row with a mistake, over at least a minute of typing, a quote comes up to keep you going, and the perfect test that ends the run gets a bigger celebration.</span>
+            <span class="row-hint">A quote comes up to keep you going when a test of 20 seconds or more goes wrong only near the end, and after three tries in a row with a mistake over at least a minute of typing. The perfect test that ends such a run gets a bigger celebration.</span>
           </span>
           <input class="switch" id="set-encourage" type="checkbox" data-setting="encourage">
         </label>
@@ -3486,6 +3486,8 @@ const APP = {
   quoteEvery: 3,       // tries in a row with a mistake that bring a quote to keep you going, and as many more for the next
   quoteAfter: 60000,   // ms of typing those tries take as well, counted as practice time is, and as much more for the next
   quoteShow: 12000,    // ms a quote stays above the text, unless a test with a tag of its own ends first
+  lateShare: 0.8,      // share of a test typed right before its first mistake that makes it a test lost near its end, worth a quote of its own
+  lateAfter: 20000,    // ms of typing that try takes as well, so a short test that goes wrong at its end brings none
   comebackTries: [3, 6, 10],             // tries in a row with a mistake that make the perfect test after them a comeback, and a bigger one at each step
   comebackTime: [60000, 120000, 180000], // ms of typing those tries take for each step as well
   cheerHold: 2000,     // ms at the start of a goal celebration when keys wait, so it can't vanish unseen
@@ -3508,7 +3510,7 @@ const DEFAULTS = {
   wordPool: "literary", // which word list Words tests use, see POOLS
   suddenDeath: false,   // one wrong key restarts the test
   coolDown: "medium",   // pause after that mistake, "short", "medium" or "long"
-  encourage: true,      // a quote after three tries in a row with a mistake over a minute of typing, and a bigger moment for the perfect test after them
+  encourage: true,      // a quote when a long test goes wrong near its end or after three tries in a row with a mistake over a minute of typing, and a bigger moment for the perfect test after them
   weakBoost: true,      // Step up and Words tests lean on your weakest keys, outlined above the text
   averageOver: "all",   // averages on the practice screen cover "all", "last10" or "today"
   dailyGoal: 30,        // minutes of typing per day, 0 turns this goal off
@@ -6691,7 +6693,7 @@ function failAttempt() {
   renderPractice();
   // The quote fades in while the failed try fades out, and a tag from a test before goes.
   if (!L.warm) addMiss(L);
-  const quote = !L.warm && takeQuote();
+  const quote = !L.warm && takeQuote(L);
   if (!checkGoals().length) {
     if (quote) showQuote();
     else endFlourish();
@@ -6851,7 +6853,7 @@ function finishLesson() {
   // A goal celebration says more than a perfect test, so a test that reaches a goal shows that.
   // A quote says more than a word taken away, which the count under the text shows anyway. A
   // quote that a goal takes the place of counts as given, so the next one waits as it would.
-  const quote = !L.warm && L.errors > 0 && takeQuote();
+  const quote = !L.warm && L.errors > 0 && takeQuote(L);
   if (checkGoals().length) return;
   // The keycaps of a Chinese comeback carry the letters its pinyin was typed with.
   if (perfect && !L.warm && comeback >= 0 && state.settings.encourage) flourishComeback(run, step, L.zh ? L.zh.py.join("") : L.text, comeback);
@@ -7846,15 +7848,26 @@ function endRun() {
 }
 
 // A quote comes once the run has gone on for APP.quoteEvery more tries and APP.quoteAfter more
-// time since it started or since the last quote, unless one is still up, so a few quick tries
-// in a row bring none. Says whether one is due, and if so counts it as given, which it is even
-// when a goal reached by the same try is celebrated in its place.
-function takeQuote() {
+// time since it started or since the last quote, so a few quick tries in a row bring none, and
+// at once for a try L that was lost near its end (lateMiss), never while one is still up. Says
+// whether one is due, and if so counts it as given, which it is even when a goal reached by the
+// same try is celebrated in its place, so the run's next one waits as it would.
+function takeQuote(L) {
   if (!state.settings.encourage || el.quote.classList.contains("show")) return false;
-  if (missRun - quotedRun < APP.quoteEvery || missMs - quotedMs < APP.quoteAfter) return false;
+  const run = missRun - quotedRun >= APP.quoteEvery && missMs - quotedMs >= APP.quoteAfter;
+  if (!run && !lateMiss(L)) return false;
   quotedRun = missRun;
   quotedMs = missMs;
   return true;
+}
+
+// A mistake close to the end of a long test hurts most, so it brings a quote whatever the run.
+// The first place that went wrong came after APP.lateShare of the text was typed right, and the
+// try took APP.lateAfter of typing or more, so a short test that goes wrong at its end, or a
+// mistake early on, brings none.
+function lateMiss(L) {
+  if (!L || L.warm || !L.text.length) return false;
+  return L.errAt.indexOf(1) >= L.text.length * APP.lateShare && L.spent >= APP.lateAfter;
 }
 
 // How big a comeback the perfect test after a run gets, as a step of APP.comebackTries, or -1
@@ -7874,7 +7887,7 @@ function leftTry() {
   const L = lesson;
   if (!L || L.done || L.warm || !L.errors) return false;
   addMiss(L);
-  return takeQuote();
+  return takeQuote(L);
 }
 
 function pickQuote() {
