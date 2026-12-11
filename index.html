@@ -4122,15 +4122,18 @@ const hasChars = (copy) => Object.entries((copy && copy.chars && typeof copy.cha
 // tests. It's an estimate. Typing that day that never became a test (a try left early, Write)
 // keeps as much of them out, and a test here pasted into after its first key, whose paste
 // charsOf counts and the count doesn't, lets as much back in. And a merged copy isn't a left
-// copy, so a test a left copy's count holds and its history leaves out (one its browser took in
-// from this copy after its last save that got through, typed over a minute before that save)
-// is counted again when a browser folds that left copy and then this one. Treating the days a
-// merged copy took from a left copy as a left copy's would stop that, but would also keep as
-// much of this copy's last tests out as that day's count holds of typing that never became a
-// test, which is far more common. Copies with no count come from pages from before the count,
-// since a left copy carries the last three days that have one however old, or from a browser
-// that has never counted a character (its only tests pasted in), so all of that only matters on
-// days one of those older pages could still save, and for tests that were only ever pasted.
+// copy, so a test a left copy's count holds and its history leaves out is counted again when
+// this copy joins after that left copy has. That's a test its browser took in from this copy
+// (on a read, a save that failed, a page load, a sign in or a restore) and went away without
+// saving, from over a minute before its last save that got through or behind 30 newer tests.
+// Treating the days a merged copy took from a left copy as a left copy's would stop that, but
+// would also keep as much of this copy's last tests out as that day's count holds of typing
+// that never became a test, which is far more common. Copies with no count come from pages
+// from before the count, from the backups they made and from the daily copies of what they
+// saved (a left copy carries the last three days that have one, however old), or from a
+// browser that has never counted a character (its only tests pasted in, until its next load),
+// so all of that only matters for tests on days those older pages typed on, and for tests
+// that were only ever pasted.
 function joinChars(out, counted) {
   const slim = Boolean(counted.leftAt);
   const dayOf = (e) => dayKey(new Date(Number(e.ts)));
