@@ -510,6 +510,11 @@ button.who:hover { background: color-mix(in oklab, var(--ink) 14%, var(--key)); 
 .trail { display: inline-block; border-radius: 3px; }
 .trail.soft { background: color-mix(in oklab, var(--miss) 36%, var(--bg)); }
 
+/* On the typewriter, keys struck in one place lie one over another, and a place struck in part,
+   like the apostrophe of an exclamation mark before its period, waits in the cue's blue. */
+.c .ov { position: absolute; inset: 0; text-align: center; }
+.c.half { color: var(--cue); }
+
 /* A small underline under the next letter. It glides from letter to letter and jumps
    straight to a new line instead of sweeping across. */
 .caret {
@@ -622,6 +627,14 @@ button.who:hover { background: color-mix(in oklab, var(--ink) 14%, var(--key)); 
 .board.nopy .py.off { color: var(--miss); }
 
 .lang button { padding: 2px 7px; font-size: 12.5px; }
+
+/* On a phone the switch has no room for the word Typewriter beside Step up's dots and the zoom
+   buttons, so the button shows a little typewriter instead. */
+.lang .tw-icon { display: none; width: 18px; height: 15px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 479px) {
+  .lang .tw-word { display: none; }
+  .lang .tw-icon { display: inline-block; }
+}
 #view-progress.zh .en-only { display: none; }
 
 /* Zoom changes size in one step, and a quick scale shows which way it went. */
@@ -1109,6 +1122,8 @@ button.cal-day:not(:disabled):not(.picked):hover { box-shadow: 0 0 0 1.5px var(-
 .stats .tests dd { color: var(--c-keys); }
 .stats .speed dd { color: var(--c-speed); }
 .stats .acc dd { color: var(--c-acc); }
+.stats .chars dd { color: var(--c-ratio); }
+.stats .record dd { color: var(--mark-4); }
 .stats .none dd { color: var(--ink-3); font-size: 18px; font-weight: 400; }
 
 .streak-list { display: grid; gap: 14px; max-width: 760px; margin: 18px auto 0; }
@@ -2068,7 +2083,9 @@ label.row { cursor: pointer; }
    buttons leave the line that shows how far you are almost no room, so they sit closer. */
 @media (max-width: 359px) {
   .board-foot { gap: 10px; }
-  .pips { margin-left: -4px; }
+  .pips { gap: 3px; margin-left: -4px; }
+  .lang { gap: 0; }
+  .lang button { padding: 2px 4px; }
   .topbar.signed .brand { display: none; }
   .topbar.signed .tabs { margin-left: 0; }
   .topbar.signed .tab { font-size: 13px; }
@@ -2181,6 +2198,7 @@ label.row { cursor: pointer; }
           <div class="seg lang" id="langSeg" data-setting="language" role="group" aria-label="Language">
             <button type="button" data-value="en">EN</button>
             <button type="button" data-value="zh" lang="zh-Hans">中文</button>
+            <button type="button" data-value="typewriter" aria-label="Typewriter" title="Typewriter"><span class="tw-word">Typewriter</span><svg class="tw-icon" viewBox="0 0 18 15" aria-hidden="true"><path d="M5.5 5V1.5h7V5"/><rect x="2" y="5" width="14" height="2.2" rx="1.1"/><path d="M3 9.2h12l1.6 4.3H1.4z"/><path d="M5.3 11.4h.4M8.8 11.4h.4M12.3 11.4h.4"/></svg></button>
           </div>
           <div class="zoom" role="group" aria-label="Zoom">
             <button type="button" id="zoomOut" aria-label="Zoom out"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.75" cy="7.75" r="5.25"/><path d="M11.6 11.6 15.6 15.6M5.25 7.75h5"/></svg></button>
@@ -2260,13 +2278,13 @@ label.row { cursor: pointer; }
 
       <div class="card">
         <h3 class="card-title" id="dayTitle">Today</h3>
-        <dl class="stats" id="dayStats"></dl>
+        <dl class="stats four" id="dayStats"></dl>
         <p class="card-note"><span id="dayNote"></span> <button class="link" type="button" id="dayToday" hidden>Show today</button></p>
       </div>
 
       <div class="card">
         <h3 class="card-title">All time</h3>
-        <dl class="stats" id="allStats"></dl>
+        <dl class="stats four" id="allStats"></dl>
       </div>
 
       <div class="card empty" id="progEmpty">
@@ -2662,11 +2680,12 @@ label.row { cursor: pointer; }
         <div class="row">
           <div class="row-text">
             <span class="row-label">Language</span>
-            <span class="row-hint">Chinese tests are everyday words in Simplified Chinese, typed with a pinyin input method like the one on your computer or phone. Their speeds are in characters per minute.</span>
+            <span class="row-hint">Chinese tests are everyday words in Simplified Chinese, typed with a pinyin input method like the one on your computer or phone. Their speeds are in characters per minute. Typewriter tests are English typed as on an Olivetti Underwood 21, each of your keys typing what the typewriter's key in its place does. It has no 1, so that's a lowercase l, and no exclamation mark, so that's an apostrophe, then back (the blank key at the top left, where your 1 is), then a period over it. Back never erases, so a wrong key stays wrong, and numbers and exclamation marks come along whenever Punctuation and symbols is on.</span>
           </div>
           <div class="seg" data-setting="language" role="group" aria-label="Language">
             <button type="button" data-value="en">English</button>
             <button type="button" data-value="zh">Chinese</button>
+            <button type="button" data-value="typewriter">Typewriter</button>
           </div>
         </div>
 
@@ -2963,7 +2982,7 @@ label.row { cursor: pointer; }
         <div class="row">
           <div class="row-text">
             <span class="row-label">Mistakes</span>
-            <span class="row-hint">Right key clears wipes a mistake away when you type the right letter. Backspace to delete keeps it until you erase it. Move on lets the cursor carry on past it. Write's warm-up always uses Backspace to delete.</span>
+            <span class="row-hint">Right key clears wipes a mistake away when you type the right letter. Backspace to delete keeps it until you erase it. Move on lets the cursor carry on past it. Write's warm-up always uses Backspace to delete, and on the typewriter nothing ever erases.</span>
           </div>
           <div class="seg" data-setting="mistakes" role="group" aria-label="Mistakes">
             <button type="button" data-value="clear">Right key clears</button>
@@ -3447,6 +3466,7 @@ const APP = {
   drillWords: [3, 100], // fewest and most words a Practice these test can have
   maxWords: 1000,      // longest test allowed
   stepDownMax: 5,      // mistakes Down after can be set to at most, as many dots as fit beside the word count on a phone
+  recordFrom: 10,      // words Step up's record has to be at before beating it gets the big moment, see finishLesson
   historyLimit: 1000,  // tests kept per layout
   detailTests: 300,    // newest tests per layout that keep every keystroke for the Analysis tab
   detailChars: 120000, // characters of text those tests may keep per layout, newest first
@@ -3534,7 +3554,7 @@ const DEFAULTS = {
   spaceDots: true,      // faint middle dots in place of spaces
   textView: "full",     // "full" shows the whole test, "three" shows three lines that scroll
   zoom: "normal",       // "normal", "nokeys" or "text", see ZOOMS
-  language: "en",       // "en" or "zh", Chinese tests typed with a pinyin input method
+  language: "en",       // "en", "zh" for Chinese tests typed with a pinyin input method, or "typewriter" for English typed as on a typewriter
   followInput: true,    // switch language to match the input method you type with
   pinyin: true,         // pinyin above each Chinese character
   pinyinSize: "medium", // how big that pinyin is, "small", "medium" or "large"
@@ -3619,6 +3639,34 @@ const BOTTOM_ROW = IS_MAC
       { name: "ctrl", w: 1.5, codes: ["ControlRight"] },
     ];
 
+// The typewriter, an Olivetti Underwood 21, key for key at the places of your keyboard's keys
+// (CODE_ROWS), so Typewriter tests take the same moves as the machine. null is a place with no
+// key, \b the backspace (the blank key at the top left, where your keyboard has its 1) and \t
+// the tabulator. It has no 1 or exclamation mark key, and no brackets, braces, angle brackets,
+// tilde, backquote, caret, bar or backslash.
+const TW_ROWS = [
+  [null, "\b", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="],
+  ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "½", "\t", null],
+  ["a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "¢"],
+  ["z", "x", "c", "v", "b", "n", "m", ",", ".", "/"],
+];
+// What Shift, or the shift lock, gives on the typewriter's keys. The comma and the period
+// are the same either way.
+const TW_SHIFTED = {
+  "2": "\"", "3": "#", "4": "$", "5": "%", "6": "_", "7": "&", "8": "'", "9": "(", "0": ")",
+  "-": "*", "=": "+", "½": "¼", ";": ":", "¢": "@", ",": ",", ".": ".", "/": "?",
+};
+const TW_UNSHIFT = Object.fromEntries(Object.entries(TW_SHIFTED).filter(([base, up]) => base !== up).map(([base, up]) => [up, base]));
+// What each character takes on the typewriter. Most take their own key. A 1 is a lowercase l,
+// and an exclamation mark is an apostrophe and a period struck in one place, with a backspace
+// between them. A space takes nothing, since the space bar only moves the carriage on.
+const TW_MAKE = { "1": "l", "!": "'." };
+const twNeeds = (ch) => (ch === " " ? "" : TW_MAKE[ch] || ch);
+// The marks a typewriter test can hold, and the nearest one for each it can't.
+const TW_MARKS = ",.'?!\"-;:(/*&%$#@+=_1";
+const TW_SWAP = { "[": "(", "{": "(", "<": "(", "]": ")", "}": ")", ">": ")", "~": "-", "`": "'", "^": "'", "|": "/", "\\": "/" };
+const twText = (text) => text.replace(/[[\]{}<>~`^|\\]/g, (ch) => TW_SWAP[ch]);
+
 /* 3. Helpers --------------------------------------------------------------- */
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -3640,6 +3688,7 @@ function node(tag, cls, text) {
 }
 
 const zhOn = () => state.settings.language === "zh";
+const twOn = () => state.settings.language === "typewriter";
 // Chinese speeds are always in characters per minute, the way Chinese typing is measured.
 const unitLabel = () => (zhOn() ? "cpm" : state.settings.unit);
 const speedValue = (wpm) => (zhOn() || state.settings.unit === "cpm" ? wpm * 5 : wpm);
@@ -3673,8 +3722,10 @@ let state = {
   docId: "",
   removed: [],
   step: { day: "", words: 0, at: 0 }, // how long Step up's tests are today, and when that last changed
+  reach: {},     // the most words Step up reached on each day, see noteReach
+  best: 0,       // the most words Step up ever reached, its record, which no page shows while you type
   restoredAt: 0, // when this progress was last restored from a copy, which then wins over anything older
-  drillBack: "", // "zh" while Practice these has switched Chinese off, see startDrill
+  drillBack: "", // "zh" or "typewriter" while Practice these has switched that language off, see startDrill
   devices: [],   // browsers that save to the cloud, see Cloud save
   welcomed: 0,   // when the welcome for someone new was closed, 0 for never
   writes: [],    // the pieces started in Write, each with its questions, its word list and what you wrote, see Write
@@ -4226,10 +4277,13 @@ function mergeSaves(mine, theirs, keepMine) {
     const base = newer === theirs ? b : a;
     out.profiles[id] = { ...base, resetAt, keys, unlocked, history: [...tests.values()].sort((x, y) => x.ts - y.ts) };
   }
-  for (const field of ["daily", "clean"]) {
+  // Each day keeps the most of both copies, typing time, clean typing and how far Step up went,
+  // and so does Step up's record.
+  for (const field of ["daily", "clean", "reach"]) {
     out[field] = { ...(mine[field] || {}) };
     for (const [day, ms] of Object.entries(theirs[field] || {})) out[field][day] = Math.max(out[field][day] || 0, ms);
   }
+  out.best = Math.max(Number(mine.best) || 0, Number(theirs.best) || 0);
   out.removed = [...new Set([...(mine.removed || []), ...(theirs.removed || [])])].slice(-200);
   const docs = new Map();
   for (const d of [...(mine.docs || []), ...(theirs.docs || [])]) {
@@ -4503,7 +4557,7 @@ function sendLeaving() {
       else dropDetail(e);
     }
   }
-  for (const field of ["daily", "clean"]) {
+  for (const field of ["daily", "clean", "reach"]) {
     copy[field] = Object.fromEntries(Object.entries(copy[field] || {}).sort().slice(-3));
   }
   // Pieces from Write that changed since then come along, so words written just before the
@@ -4922,7 +4976,7 @@ function hydrate(saved) {
   if (!["all", "last10", "today"].includes(s.averageOver)) s.averageOver = DEFAULTS.averageOver;
   if (!["ubuntu", "verdana"].includes(s.textFont)) s.textFont = DEFAULTS.textFont;
   if (!["full", "three"].includes(s.textView)) s.textView = DEFAULTS.textView;
-  if (!["en", "zh"].includes(s.language)) s.language = DEFAULTS.language;
+  if (!["en", "zh", "typewriter"].includes(s.language)) s.language = DEFAULTS.language;
   if (!["small", "medium", "large"].includes(s.pinyinSize)) s.pinyinSize = DEFAULTS.pinyinSize;
   if (!ZOOMS.includes(s.zoom)) s.zoom = DEFAULTS.zoom;
   if (!APP.coolDowns[s.coolDown]) s.coolDown = DEFAULTS.coolDown;
@@ -5042,11 +5096,28 @@ function hydrate(saved) {
   state.step = st && typeof st.day === "string"
     ? { day: st.day, words: Math.max(0, Math.round(st.words) || 0), at: clamp(Math.round(st.at) || 0, 0, Date.now() + 86400000) }
     : { day: "", words: 0, at: 0 };
+  // Step up's record. Each day keeps the most words Step up reached on it, and best the most it
+  // ever reached, which outlasts the days kept here. The Step up tests in the record and the
+  // step add what they show, so a save from before the record was kept, or one a page from
+  // before it wrote, starts from the furthest its tests went.
+  state.reach = {};
+  const reached = (day, words) => {
+    if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+    const n = clamp(Math.round(Number(words)) || 0, 0, APP.maxWords);
+    if (n > (state.reach[day] || 0)) state.reach[day] = n;
+  };
+  if (saved.reach && typeof saved.reach === "object") for (const [day, n] of Object.entries(saved.reach)) reached(day, n);
+  for (const p of Object.values(state.profiles)) {
+    for (const e of p.history) if (e.mode === "step") reached(dayKey(new Date(e.ts)), e.words);
+  }
+  reached(state.step.day, state.step.words);
+  state.best = Math.max(clamp(Math.round(Number(saved.best)) || 0, 0, APP.maxWords), ...Object.values(state.reach));
+  state.reach = Object.fromEntries(Object.entries(state.reach).sort().slice(-400));
   state.restoredAt = Number(saved.restoredAt) || 0;
-  // Practice these switches Chinese off and isn't saved, so a copy saved during it comes
-  // back in Chinese. A drill still on here keeps going in English, and Back to your tests
-  // brings Chinese back after it.
-  const back = saved.drillBack === "zh" ? "zh" : "";
+  // Practice these switches Chinese and Typewriter off and isn't saved, so a copy saved during
+  // it comes back in the language it left. A drill still on here keeps going in English, and
+  // Back to your tests brings that language back after it.
+  const back = ["zh", "typewriter"].includes(saved.drillBack) ? saved.drillBack : "";
   const drilling = Boolean(lesson && lesson.drill);
   if (back && !drilling) s.language = back;
   state.drillBack = drilling ? back : "";
@@ -5230,8 +5301,10 @@ function wordsText(s) {
   // never do, and a test that holds its letter takes no extra try at all.
   const holds = (text) => !count || weak.some((w) => text.includes(w.ch));
   // A weak mark or digit comes up more often than the rest, and a test with room for it holds
-  // one at least once, which the same few extra tries see to.
-  const boost = new Set(s.weakBoost ? weakMarks(profile(), s).map((w) => w.ch) : []);
+  // one at least once, which the same few extra tries see to. On the typewriter the 1 and the
+  // exclamation mark, which have no keys of their own, take the weak marks' place, since your
+  // figures for those come from your own keyboard, where the marks sit elsewhere.
+  const boost = new Set(twOn() ? (s.punctuation ? ["1", "!"] : []) : s.weakBoost ? weakMarks(profile(), s).map((w) => w.ch) : []);
   const marked = (text) => !boost.size || n < APP.weakMarkWords || [...boost].some((ch) => text.includes(ch));
   let text = decorate(words, s, false, boost);
   for (let tries = 0; !(holds(text) && marked(text)) && tries < 12; tries++) text = decorate(words, s, false, boost);
@@ -6160,6 +6233,7 @@ function markStats(p) {
 // speed, which is a letter's. Only marks your tests can hold now are named.
 let weakMarkCache = null; // { p, key, layout, list }
 function weakMarks(p, s) {
+  if (twOn()) return []; // the typewriter's marks sit elsewhere, and these figures come from your own keyboard
   const h = p.history;
   const key = `${h.length}|${h.length ? h[h.length - 1].ts : 0}|${s.punctuation ? s.marks : ""}`;
   if (weakMarkCache && weakMarkCache.p === p && weakMarkCache.key === key) return weakMarkCache.list;
@@ -6364,7 +6438,8 @@ function addClean(ms) {
 function keepPartial(L) {
   if (!L || L.counted || !L.start) return;
   L.counted = true;
-  const upto = Math.min(L.text.length, L.pos + (L.errAt[L.pos] ? 1 : 0));
+  // A typewriter's carriage can go back, so its test counts up to the furthest place it reached.
+  const upto = L.tw ? Math.min(L.text.length, L.far) : Math.min(L.text.length, L.pos + (L.errAt[L.pos] ? 1 : 0));
   if (!upto) return;
   applyKeyStats(state.profiles[L.layout] || profile(), L, upto);
   holdPartial(L, upto);
@@ -6385,6 +6460,15 @@ function stepWords() {
   return clamp(today || start, start, top);
 }
 
+// Step up's record, how far it went on each day and the furthest it has ever gone. Nothing on
+// Practice shows it, Progress does, and a perfect test that beats it gets a moment of its own
+// (see finishLesson).
+function noteReach(words) {
+  const day = dayKey();
+  if (words > (state.reach[day] || 0)) state.reach[day] = words;
+  state.best = Math.max(state.best, words);
+}
+
 // Every key of a test, for the Analysis tab. tx is the text, mx the mistakes and tm the
 // time before each key typed right on the first try, two base 36 digits in 10 ms steps
 // for each character of tx, or "zz" when there is none.
@@ -6400,7 +6484,7 @@ function keyDetail(L, upto = L.text.length) {
 let unfinished = null; // { layout, parts }
 
 function holdPartial(L, upto) {
-  if (L.mode === "custom" || L.zh) return; // My text and Chinese keep no keystrokes, see finishLesson
+  if (L.mode === "custom" || L.zh || L.tw) return; // My text, Chinese and Typewriter keep no keystrokes, see finishLesson
   if (!unfinished || unfinished.layout !== L.layout) unfinished = { layout: L.layout, parts: [] };
   unfinished.parts.push(keyDetail(L, upto));
   let size = unfinished.parts.reduce((sum, part) => sum + part.tx.length, 0);
@@ -6441,10 +6525,19 @@ function newLesson(attempt = 1) {
     if (doc.at >= data.passages.length) doc.at = 0;
     startLesson(data.passages[doc.at], 1, null, null, { id: doc.id, at: doc.at });
   } else {
-    const text = s.mode === "adaptive" ? adaptiveText(profile(), s) : wordsText(s.mode === "step" ? { ...s, lessonWords: stepWords() } : s);
+    const t = twOn() ? twSettings(s) : s;
+    const text = s.mode === "adaptive" ? adaptiveText(profile(), t) : wordsText(s.mode === "step" ? { ...t, lessonWords: stepWords() } : t);
     startLesson(text, attempt);
   }
   renderFocus();
+}
+
+// Typewriter tests hold only the marks the typewriter has keys for. Numbers and the
+// exclamation mark always come along while Punctuation and symbols is on, since a 1 and an
+// exclamation mark, which have no keys of their own, are what typing on one is about.
+function twSettings(s) {
+  if (!s.punctuation) return s;
+  return { ...s, marks: [...new Set([...s.marks, "1", "!"])].filter((m) => TW_MARKS.includes(m)).join("") };
 }
 
 // Tab gives new text. In My text it moves on to the next passage, and in Practice these it
@@ -6503,9 +6596,13 @@ function countWords(text) {
 // a usual test, like a setting.
 // A Chinese test comes with zh, the pinyin and word ends from zhText. It counts as Step up
 // or Words, so it never moves My text along or unlocks a letter either.
+// A Typewriter test asks only for what the typewriter can type, so anything it has no key
+// for, in My text or a question in Write, is swapped for the nearest thing it has.
 function startLesson(text, attempt = 1, drill = null, zh = null, passage = null) {
   if (lesson && !lesson.done) keepPartial(lesson);
   if (!drill) dropDrillBack();
+  const tw = !zh && !drill && twOn();
+  if (tw) text = twText(text);
   const wordAt = new Uint32Array(text.length + 1);
   const ends = zh ? new Set(zh.ends) : null;
   const breaks = zh ? null : wordEnds(text);
@@ -6549,6 +6646,10 @@ function startLesson(text, attempt = 1, drill = null, zh = null, passage = null)
     layout: state.settings.layout,
     drill,
     zh,
+    tw,             // typed as on a typewriter, see strike
+    struck: tw ? new Array(text.length).fill("") : null, // what the typewriter struck at each place
+    halves: new Set(), // places struck in part, like the apostrophe of an exclamation mark
+    far: 0,         // the furthest place the carriage reached, since it can go back
     warm,           // a warm-up test in Write, whose typing time counts toward the warm-up
     counted: false, // true once this test's letters are in the stats
   };
@@ -6582,6 +6683,10 @@ function noteMiss(L, i, ch, gap) {
 }
 
 function typeChar(ch) {
+  if (lesson && lesson.tw) {
+    strike(ch); // a typewriter has its own way, see strike
+    return;
+  }
   const L = lesson;
   if (performance.now() < coolUntil) return; // the failed text is still fading out
   if (!L || L.done) return;
@@ -6688,6 +6793,7 @@ function failAttempt() {
   const L = lesson;
   keepPartial(L);
   L.done = true;
+  recordRun = 0;
   sound("miss");
   scheduleSave();
   renderPractice();
@@ -6720,6 +6826,10 @@ function failAttempt() {
 function backspace() {
   const L = lesson;
   if (!L || L.done) return;
+  if (L.tw) {
+    twBack();
+    return;
+  }
   wakeCue();
   if (L.trail.length) {
     // Backspace takes back the wrong keys shown before the cursor, one at a time.
@@ -6737,6 +6847,142 @@ function backspace() {
   markNextKey();
   updateLive();
   scrollToCursor();
+}
+
+/* Typewriter --------------------------------------------------------------- */
+
+// A typewriter can't erase. Every key strikes where the carriage is and moves it on, the space
+// bar moves it on without striking, and the backspace only moves it back, so the next key lands
+// on what's there. That's how a 1 is typed (a lowercase l) and an exclamation mark (an
+// apostrophe, the backspace, then a period over it), and why a wrong key stays wrong. Each place
+// keeps what was struck there (L.struck), and how it stands follows from that.
+
+// How a place stands from what was struck there. Anything its character doesn't take makes it
+// wrong for good (3), and all it takes makes it right (1, or 2 when it went wrong before and
+// was finished later). Part of it leaves it half done (4), like the apostrophe of an
+// exclamation mark waiting for its period.
+function twState(L, i) {
+  const need = twNeeds(L.text[i]);
+  const got = L.struck[i];
+  if ([...got].some((ch) => !need.includes(ch))) return 3;
+  if ([...need].some((ch) => !got.includes(ch))) return got ? 4 : 0;
+  return L.errAt[i] ? 2 : 1;
+}
+
+// A place gone wrong counts once, however many keys went into it, as in any test.
+function twWrong(L, i, ch, gap) {
+  L.states[i] = 3;
+  L.halves.delete(i);
+  if (L.errAt[i]) return;
+  noteMiss(L, i, ch, gap);
+  L.errAt[i] = 1;
+  L.missed += 1;
+}
+
+// One key on the typewriter, a character it strikes or " " for the space bar.
+// A key at a place past one that's half done leaves that one so, which is a mistake, and so is
+// the space bar passing a place that still needs a key. Backspacing to either and finishing it
+// mends the paper (2), but the mistake still counts. The test ends when the carriage passes the
+// last place, unless that place is half done, which waits for the backspace, and a key past
+// the end leaves it as it is.
+function strike(ch) {
+  const L = lesson;
+  if (performance.now() < coolUntil) return; // the failed text is still fading out
+  if (!L || L.done) return;
+  wakeCue();
+  const now = performance.now();
+  countTime(L, now);
+  const gap = L.start && !L.afterBackspace ? Math.min(APP.idleGap, Math.max(0, Math.round(now - L.last))) : -1;
+  if (!L.start) {
+    L.start = now;
+    L.last = now;
+    L.lastOk = now;
+    updateHands();
+  }
+  L.strokes += 1;
+  markTyping();
+  const i = L.pos;
+  let miss = false;
+  for (const j of [...L.halves]) {
+    if (j >= i) continue;
+    twWrong(L, j, ch, gap);
+    paintChar(j);
+    miss = true;
+  }
+  if (i < L.text.length) {
+    const need = twNeeds(L.text[i]);
+    if (ch !== " ") {
+      L.struck[i] += ch;
+      if (!need.includes(ch)) miss = true;
+    }
+    const st = twState(L, i);
+    if (ch === " " && (st === 0 || st === 4)) {
+      miss = true; // passed with a key still to strike
+      twWrong(L, i, ch, gap);
+    } else if (st === 3) {
+      twWrong(L, i, ch, gap);
+    } else {
+      L.states[i] = st;
+      if (st === 4) L.halves.add(i);
+      else L.halves.delete(i);
+    }
+    // Each letter's own time, from the key before when both were struck once and right.
+    if (st === 1 && i > 0 && ch === L.text[i] && isLower(ch) && L.struck[i] === ch && !L.afterBackspace) {
+      const dt = now - L.last;
+      if (dt >= APP.minInterval && dt <= APP.maxInterval) (L.samples[ch] || (L.samples[ch] = [])).push(dt);
+    }
+    L.pos = i + 1;
+    L.far = Math.max(L.far, L.pos);
+  }
+  if (miss) L.errors += 1;
+  else L.lastOk = now;
+  L.last = now;
+  L.afterBackspace = false;
+  const sudden = miss && restartsOn(L);
+  pressVisual(ch, miss && !sudden);
+  sound(miss ? "miss" : "key");
+  if (i < L.text.length) paintChar(i);
+  if (sudden) {
+    failAttempt();
+    return;
+  }
+  if (L.pos >= L.text.length && (i >= L.text.length || !L.halves.has(L.text.length - 1))) {
+    finishLesson();
+    return;
+  }
+  paintChar(L.pos);
+  markNextKey();
+  updateLive(now);
+  scrollToCursor();
+}
+
+// The typewriter's backspace moves the carriage back a place and erases nothing.
+function twBack() {
+  const L = lesson;
+  if (performance.now() < coolUntil) return;
+  if (!L || L.done || !L.pos) return;
+  wakeCue();
+  countTime(L, performance.now());
+  L.pos -= 1;
+  L.afterBackspace = true;
+  paintChar(L.pos + 1);
+  paintChar(L.pos);
+  markNextKey();
+  updateLive();
+  scrollToCursor();
+}
+
+// The next key on the typewriter. Right after half an exclamation mark it's the backspace, and
+// at a place it's what the place still takes, or the space bar when it takes nothing more or
+// was struck wrong, which nothing mends.
+function twNext(L) {
+  const i = L.pos;
+  if (L.halves.has(i - 1)) return "\b";
+  if (i >= L.text.length) return null;
+  const need = twNeeds(L.text[i]);
+  const got = L.struck[i];
+  if ([...got].some((ch) => !need.includes(ch))) return " ";
+  return [...need].find((ch) => !got.includes(ch)) || " ";
 }
 
 function finishLesson() {
@@ -6762,12 +7008,14 @@ function finishLesson() {
   // and today's goals still counts.
   const timed = chars > 0;
   if (timed) {
-    // A Chinese test has no letters of its own, so it keeps no letter detail or keystrokes,
-    // and unfinished English attempts wait for the next English test.
-    const early = !L.zh && unfinished && unfinished.layout === L.layout ? unfinished.parts : [];
-    if (!L.zh) unfinished = null;
+    // A Chinese test has no letters of its own, so it keeps no letter detail or keystrokes, and
+    // a Typewriter test keeps its letters but not its keystrokes, which were the typewriter's
+    // keys and not your keyboard's. Unfinished English attempts wait for the next English test.
+    const english = !L.zh && !L.tw;
+    const early = english && unfinished && unfinished.layout === L.layout ? unfinished.parts : [];
+    if (english) unfinished = null;
     // My text keeps no keystrokes, since its words are yours and must go when the text does.
-    const detailParts = L.mode === "custom" || L.zh ? early : [...early, keyDetail(L)];
+    const detailParts = L.mode === "custom" || !english ? early : [...early, keyDetail(L)];
     p.history.push({
       ts: Date.now(),
       wpm: round(wpm, 1),
@@ -6776,7 +7024,7 @@ function finishLesson() {
       words: L.words,
       mode: L.mode,
       tries: L.attempt,
-      ...(L.zh ? { lang: "zh" } : testDetail(L)),
+      ...(L.zh ? { lang: "zh" } : L.tw ? { lang: "typewriter", ...testDetail(L) } : testDetail(L)),
       ...(detailParts.length ? joinDetail(detailParts) : {}),
     });
     if (p.history.length > APP.historyLimit) p.history.splice(0, p.history.length - APP.historyLimit);
@@ -6825,6 +7073,9 @@ function finishLesson() {
   // each place in the text that went wrong counted once, as the dots under the text show.
   let step = 0;
   let down = 0;
+  let record = 0;   // the new record, when this test set one
+  let big = false;  // whether that gets the big moment
+  let told = false; // whether the Perfect tag says so
   if (L.mode === "step") {
     // A test with no time to count, like one of a single key or a word swiped on a phone, isn't
     // a perfect test to celebrate, but typed right it still grows Step up, or a day that starts
@@ -6843,6 +7094,21 @@ function finishLesson() {
       state.step = { day: dayKey(), words, at: Math.max(Date.now(), (Number(state.step.at) || 0) + 1) };
       scheduleSave();
     }
+    // A perfect test that takes Step up further than it has ever gone sets a new record.
+    const before = state.best;
+    noteReach(Math.max(L.words, words));
+    if (perfect && words > before) {
+      record = words;
+      // The first record in a while gets a big moment, once the record is long enough to mean
+      // something, and the ones straight after it say so in the Perfect tag, or every test past
+      // the old record would get one. A shorter record is too easy to beat to call one, so
+      // someone new going up from one word on their first day hears nothing about records.
+      big = recordRun === 0 && before >= APP.recordFrom;
+      told = before >= APP.recordFrom;
+    }
+    recordRun = record ? recordRun + 1 : 0;
+  } else {
+    recordRun = 0;
   }
   // Practice these goes on with new text from the same plan until you go back to your tests.
   if (L.drill) drillLesson(L.drill);
@@ -6854,10 +7120,17 @@ function finishLesson() {
   // A quote says more than a word taken away, which the count under the text shows anyway. A
   // quote that a goal takes the place of counts as given, so the next one waits as it would.
   const quote = !L.warm && L.errors > 0 && takeQuote(L);
-  if (checkGoals().length) return;
+  // A goal reached by the test that set a record says so on its card.
+  recordNote = big ? record : 0;
+  const goals = checkGoals().length;
+  recordNote = 0;
+  if (goals) return;
   // The keycaps of a Chinese comeback carry the letters its pinyin was typed with.
-  if (perfect && !L.warm && comeback >= 0 && state.settings.encourage) flourishComeback(run, step, L.zh ? L.zh.py.join("") : L.text, comeback);
-  else if (perfect) flourishPerfect(perfectRun, step);
+  const typed = L.zh ? L.zh.py.join("") : L.text;
+  const back = perfect && !L.warm && comeback >= 0 && state.settings.encourage;
+  if (big) flourishRecord(record, typed, Math.max(1, back ? comeback : 0));
+  else if (back) flourishComeback(run, step, typed, comeback);
+  else if (perfect) flourishPerfect(perfectRun, step, told);
   else if (quote) showQuote();
   else if (down) noteStepDown(L.missed, down);
   else endFlourish(); // a tag from the test before isn't about this one
@@ -7171,7 +7444,8 @@ function renderSequence() {
   // as the drill is on.
   const drillMarks = drill ? drill.keys.filter(isMark) : [];
   const marks = [...new Set([...(passagesOn(s) ? [] : marksOn(s)), ...drillMarks])];
-  el.sequenceMarks.hidden = !marks.length || zhOn();
+  // Typewriter tests keep no keys, so its marks have no figures of their own to show here.
+  el.sequenceMarks.hidden = !marks.length || zhOn() || twOn();
   if (el.sequenceMarks.hidden) {
     el.sequenceMarks.replaceChildren();
     return;
@@ -7254,6 +7528,19 @@ function renderFocus() {
     el.focusDetail.replaceChildren(...drillChips(drill));
     return;
   }
+  if (twOn() && plain) {
+    // The typewriter names itself, and how to type the two it has no keys for.
+    const n = s.mode === "step" ? stepWords() : s.lessonWords;
+    el.focus.hidden = false;
+    el.focusCap.hidden = true;
+    el.focusMeter.hidden = true;
+    el.focusDetail.hidden = false;
+    el.focusDetail.classList.add("chips");
+    el.focusTitle.replaceChildren("Typewriter, ", node("strong", null, `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`));
+    el.focusDetail.replaceChildren(twHow("1", ["l"]), twHow("!", ["'", "back", "."]));
+    el.focus.title = "The typewriter has no 1 or exclamation mark key. Its backspace is the blank key at the top left, where your keyboard has its 1, and it erases nothing, so a wrong key stays wrong.";
+    return;
+  }
   if (zhOn()) {
     // Chinese names its language, and Step up keeps quiet about itself the way it does in
     // English. The word count under the text shows how far it has grown.
@@ -7291,6 +7578,21 @@ function renderFocus() {
   el.focusFill.style.width = `${(clamp(skill(k, s.targetWpm), 0, 1) * 100).toFixed(1)}%`;
 }
 
+// How the typewriter makes a character it has no key for, as caps, like ! is ' then back then .
+function twHow(ch, keys) {
+  const box = node("span", "ana-pair");
+  box.append(keyCap(ch), node("span", "kto", "is"));
+  keys.forEach((k, i) => {
+    if (i) {
+      const to = node("span", "kto", "\u2192");
+      to.setAttribute("aria-label", "then");
+      box.append(to);
+    }
+    box.append(k.length > 1 ? node("span", "kc sp", k) : keyCap(k));
+  });
+  return box;
+}
+
 // Why a weak key was picked, with its own figures lately, for the title of its outlined key.
 // A letter comes up in more words, and a mark or a digit comes up more often by itself.
 function weakTitle(w) {
@@ -7302,11 +7604,13 @@ function weakTitle(w) {
   return `${w.ch} averages ${speed(w.speed)} lately, ${than}, ${more}`;
 }
 
-// Chinese tests count characters instead of letters, so they keep apart from English ones
-// in every figure and chart. Each language shows its own tests.
+// Chinese tests count characters instead of letters, and Typewriter tests take other moves,
+// so each keeps apart from English in every figure and chart. Each language shows its own tests,
+// and a test with no lang, or one this page doesn't know, is English.
+const langOf = (e) => (e.lang === "zh" || e.lang === "typewriter" ? e.lang : "en");
 function testsNow(p = profile()) {
-  const zh = zhOn();
-  return p.history.filter((e) => (e.lang === "zh") === zh);
+  const lang = state.settings.language;
+  return p.history.filter((e) => langOf(e) === lang);
 }
 
 // The tests the practice screen averages over, set in Settings.
@@ -7421,13 +7725,18 @@ function fmtGoal(min) {
   return rest ? `${part(hours, "hour")} ${part(rest, "minute")}` : part(hours, "hour");
 }
 
+// Step up's new record while finishLesson checks the goals, so a goal reached by the test that
+// set it says so on its card, where the record's own moment would have been.
+let recordNote = 0;
+
 function cheerDetail(ids, wasDone) {
   const s = state.settings;
   const what = { total: `${fmtGoal(s.dailyGoal)} of typing`, clean: `${fmtGoal(s.cleanGoal)} of clean typing` };
-  if (ids.length > 1) return `${what.total} and ${what.clean} today. Both goals done.`;
+  const record = recordNote ? ` And a new Step up record, ${wordsOf(recordNote)}.` : "";
+  if (ids.length > 1) return `${what.total} and ${what.clean} today. Both goals done.${record}`;
   const line = `${what[ids[0]]} today.`;
-  if (goalReached(todayMs(), s.dailyGoal) && goalReached(todayClean(), s.cleanGoal)) return `${line} Both goals done.`;
-  return wasDone ? line : `${line} Your day is complete.`;
+  if (goalReached(todayMs(), s.dailyGoal) && goalReached(todayClean(), s.cleanGoal)) return `${line} Both goals done.${record}`;
+  return `${wasDone ? line : `${line} Your day is complete.`}${record}`;
 }
 
 // Reads a line out to a screen reader, in the language it's written in.
@@ -7457,12 +7766,15 @@ function celebrate(ids, wasDone) {
 }
 
 let perfectRun = 0;   // perfect tests in a row
+let recordRun = 0;    // Step up tests in a row that set a new record
 let flourishTimer = 0;
 
-// A test with no mistakes gets a small celebration, quiet enough to happen often.
-function flourishPerfect(run, step = 0) {
+// A test with no mistakes gets a small celebration, quiet enough to happen often. One that sets
+// a record straight after another says so here, in place of how many came in a row.
+function flourishPerfect(run, step = 0, record = false) {
   const parts = ["Perfect"];
-  if (run > 1) parts.push(`${run.toLocaleString("en-US")} in a row`);
+  if (record) parts.push("new record");
+  else if (run > 1) parts.push(`${run.toLocaleString("en-US")} in a row`);
   if (step > 0) parts.push(`now ${step.toLocaleString("en-US")} words`);
   else if (step < 0) parts.push(`at the top with ${topWords(state.settings).toLocaleString("en-US")} words`);
   showFlourish(parts.join(", "));
@@ -7957,6 +8269,23 @@ function flourishComeback(tries, step, typed, level = comebackLevel(tries, Infin
   else if (step < 0) parts.push(node("span", "more", `, at the top with ${topWords(state.settings).toLocaleString("en-US")} words`));
   showFlourish(parts, "big", 3500);
   readOut(parts.map((part) => part.textContent).join(""));
+  bigMoment(level, typed);
+}
+
+// A perfect test that takes Step up further than it has ever gone gets a big tag of its own, as
+// big as a comeback's second step, or bigger when it ends a long run of tries with a mistake too.
+// Its words take the comeback's place, since a record says more. Like the comeback it holds no
+// keys, and a goal reached by the same test is celebrated in its place.
+function flourishRecord(words, typed, level = 1) {
+  const text = `New record, now ${wordsOf(words)}`;
+  showFlourish([node("span", null, text)], "big", 3500);
+  readOut(text);
+  bigMoment(clamp(level, 0, COMEBACKS.length - 1), typed);
+}
+
+// What a big tag brings along, light along both rows of keys, a rising chime and keycaps that
+// pop up from behind the text, with a glow on the board from the second step on.
+function bigMoment(level, typed) {
   for (const row of [el.sequence, el.sequenceMarks]) {
     row.classList.remove("shine");
     void row.offsetWidth;
@@ -8352,7 +8681,6 @@ function boomScene(c, seed, still = false) {
   // The keys of the keyboard on the page, where it shows. Each lifts off as the first ring
   // from the blast reaches it (the ring in boomLight spreads the same way), in its own color
   // and with its own letter, and playBoom takes the key itself off the page at that moment.
-  const rows = LAYOUTS[state.settings.layout] ? LAYOUTS[state.settings.layout].rows : [];
   const ground = rgbText(bg);
   if (!still && view === "practice") {
     posEls.forEach((row, r) => row.forEach((key, i) => {
@@ -8368,7 +8696,7 @@ function boomScene(c, seed, still = false) {
       const far = Math.abs(color[0] - bg[0]) + Math.abs(color[1] - bg[1]) + Math.abs(color[2] - bg[2]);
       const grey = Math.max(color[0], color[1], color[2]) - Math.min(color[0], color[1], color[2]) < 14;
       if (far < 36 || (grey && far < 120)) color = blend(color, S.ink, 0.36);
-      const ch = key.classList.contains("blank") ? "" : (rows[r] || "")[i] || "";
+      const ch = key.classList.contains("blank") ? "" : (boardRows[r] || [])[i] || "";
       S.lifts.push({ key, x, y, s: Math.min(at.width, at.height), ch, color, at: blast - Math.log(1 - share) / 3.3 });
     }));
     S.lifts.sort((a, b) => a.at - b.at);
@@ -9137,6 +9465,10 @@ function renderKeyNote() {
     el.keyNote.textContent = "Type the pinyin, then pick the word with Space or its number.";
     return;
   }
+  if (twOn()) {
+    el.keyNote.textContent = "Your keys type as the typewriter's keys in their places, and back erases nothing.";
+    return;
+  }
   if (s.mode !== "adaptive") {
     el.keyNote.textContent = "";
     return;
@@ -9193,7 +9525,8 @@ function moveCaret(instant = false) {
   const c = charEls[Math.min(lesson.pos, charEls.length - 1)];
   if (!c) return;
   const inset = c.offsetWidth * 0.12;
-  const x = c.offsetLeft + inset;
+  // A typewriter's carriage can wait past the last place, for the backspace back to it.
+  const x = c.offsetLeft + inset + (lesson.pos >= charEls.length ? c.offsetWidth : 0);
   const y = c.offsetTop + c.offsetHeight * 0.78;
   const line = Math.round(c.offsetTop);
   caretEl.classList.toggle("jump", instant || (caretLine !== -1 && line !== caretLine));
@@ -9361,14 +9694,26 @@ function paintChar(i) {
   if (!c) return;
   const L = lesson;
   const st = L.states[i];
-  // A position that went wrong shows the key that was actually typed.
-  const shown = st === 3 && L.typed[i] != null ? L.typed[i] : L.text[i];
+  // A position that went wrong shows the key that was actually typed. On the typewriter, a
+  // place gone wrong or half done shows all that was struck there, one over another as on
+  // paper, or nothing when the space bar passed it.
+  let shown = st === 3 && L.typed[i] != null ? L.typed[i] : L.text[i];
+  let over = "";
+  if (L.tw && (st === 3 || st === 4)) {
+    const got = [...new Set(L.struck[i])];
+    shown = got.length ? got[0] : " ";
+    over = got.slice(1).join("");
+  }
   const glyph = L.zh ? c.lastChild : c; // a Chinese character keeps its pinyin span first
-  if (glyph.textContent !== shown) glyph.textContent = shown;
+  if (glyph.textContent !== shown + over) {
+    glyph.textContent = shown;
+    for (const ch of over) glyph.appendChild(node("span", "ov", ch));
+  }
   let cls = shown === " " ? "c sp" : "c";
   if (st === 1) cls += " ok";
   else if (st === 2) cls += " fixed";
   else if (st === 3) cls += " bad";
+  else if (st === 4) cls += " half";
   if (i === L.pos && !L.done) {
     cls += " cur";
     // A place that went wrong stays marked at the cursor, unless its wrong keys show there.
@@ -11166,7 +11511,12 @@ function openPiece(id) {
   const piece = state.writes.find((w) => w.id === id);
   if (!piece) return;
   state.writeId = id;
-  state.settings.language = piece.zh ? "zh" : "en";
+  // An English piece keeps the typewriter, if that's what you were on.
+  const lang = piece.zh ? "zh" : zhOn() ? "en" : state.settings.language;
+  if (lang !== state.settings.language) {
+    state.settings.language = lang;
+    buildKeyboard();
+  }
   Object.assign(Write, { id: "", phase: "" });
   if (!writeOn()) setSetting("mode", "write");
   else newLesson();
@@ -11360,9 +11710,10 @@ function welcomeSteps() {
   const touch = coarse();
   const next = passagesOn(s) ? "the next passage" : "new text";
   const tap = touch ? "Tap the text to bring up your keyboard, then type" : "Type";
-  const lead = zh
-    ? `${tap} each word with your Chinese input method${s.pinyin ? ", spelling out the pinyin above it" : ""}.`
-    : `${tap} ${touch ? "it" : "the text"} as you see it.`;
+  const tw = twOn();
+  let lead = `${tap} ${touch ? "it" : "the text"} as you see it.`;
+  if (zh) lead = `${tap} each word with your Chinese input method${s.pinyin ? ", spelling out the pinyin above it" : ""}.`;
+  else if (tw) lead = `${tap} the text as on your typewriter, a 1 as a lowercase l and an exclamation mark as an apostrophe, then back, then a period over it.`;
   let keys = `Press Esc to try the same text again, or Tab for ${next}.`;
   if (touch && s.zoom === "text") keys = "Tap Leave Text only at the top to bring back the rest of the page.";
   else if (touch) keys = `With a keyboard attached, press Esc to try the same text again, or Tab for ${next}.`;
@@ -11398,11 +11749,16 @@ function welcomeSteps() {
     clear: "With Right key clears, a wrong key shows in red and the right key wipes it away, but it still counts as a mistake.",
     delete: "With Backspace to delete, a wrong key and every key after it stay in red, each one a mistake, until you delete them with Backspace.",
     move: "With Move on, the cursor carries on past a wrong key, and it counts as a mistake even if you go back with Backspace to fix it.",
+    typewriter: "On the typewriter nothing erases. A wrong key stays wrong and counts as a mistake, and back only moves back a place, which is how a period goes over an apostrophe.",
   };
-  // Write's warm-up has one way of its own, whatever these two settings say.
+  // Write's warm-up has one way of its own, whatever these two settings say, and the
+  // typewriter has its own too, since it can't erase.
   const writing = s.mode === "write";
+  let way = writing ? "delete" : s.mistakes;
+  if (tw) way = "typewriter";
   let more = "You can pick another way under Mistakes in Settings.";
-  if (writing) more = "Write's warm-up always works this way and never restarts on a mistake. Your other tests follow Mistakes in Settings.";
+  if (tw) more = s.suddenDeath && !writing ? "One mistake restarts is on too, so outside My text any wrong key starts a new test." : "English tests follow Mistakes in Settings.";
+  else if (writing) more = "Write's warm-up always works this way and never restarts on a mistake. Your other tests follow Mistakes in Settings.";
   else if (s.suddenDeath) more = "One mistake restarts is on too, so outside My text and Write's warm-up any wrong key starts a new test.";
   // Extra practice for weak keys only shapes English Step up and Words tests. Someone new
   // has none yet, so they hear when to expect them.
@@ -11421,7 +11777,7 @@ function welcomeSteps() {
   return [
     { title: "Just start typing", text: [`${lead} The clock starts with your first key, so there's no rush to begin.`, keys], note: marks, art: artType(s, touch) },
     { title: "Step up, one word at a time", text: [grow], note: kinds, art: artStep(s) },
-    { title: "Keys and mistakes", text: [board, `${ways[writing ? "delete" : s.mistakes]} ${more}`, weak].filter(Boolean), art: artKeys(s) },
+    { title: "Keys and mistakes", text: [board, `${ways[way]} ${more}`, weak].filter(Boolean), art: artKeys(s) },
     {
       title: "Goals and progress",
       text: [goals, "Progress charts your speed and accuracy, and Analysis finds your mistakes and builds a test to practice them."],
@@ -11541,7 +11897,7 @@ function artStep(s) {
 // The home row of your layout in its finger colors, with the blue ring on the next key.
 function artKeys(s) {
   const row = node("div", "wa-kb");
-  const home = LAYOUTS[s.layout].rows[2];
+  const home = twOn() ? TW_ROWS[2] : LAYOUTS[s.layout].rows[2];
   const fingers = FINGER_PATTERNS[s.fingerPattern][2];
   for (const i of [0, 1, 2, 3, 6, 7, 8, 9]) {
     const key = node("span", "wa-key", home[i]);
@@ -11698,14 +12054,19 @@ let shiftKeys = { L: null, R: null };
 let litKeys = [];
 let codeEls = new Map();    // each key on the board, by the code of the key it stands for
 const heldKeys = new Map(); // the keys that are down now, by code
+// What Shift gives on the keys of the board that shows, your keyboard's or the typewriter's,
+// both ways, and the character on each key of its four rows, for the boom's caps.
+let boardShifted = SHIFTED;
+let boardUnshift = UNSHIFT;
+let boardRows = [];
 
 function makeKey({ label = "", w = 1, mod = false, finger = null, ch = null, sym = "", sym2 = "" }) {
   const key = node("div", mod ? "key mod" : "key");
   key.style.setProperty("--w", w);
   if (finger != null) key.dataset.f = finger;
   const cap = node("span", "cap");
-  const up = ch != null && !isLower(ch) ? SHIFTED[ch] : "";
-  if (up) {
+  const up = ch != null && !isLower(ch) ? boardShifted[ch] || "" : "";
+  if (up && up !== label) {
     // A key with a second character shows it on top, the one you get with Shift.
     key.classList.add("pair");
     cap.append(node("span", "lg", up), node("span", "lg", label));
@@ -11726,8 +12087,14 @@ function makeKey({ label = "", w = 1, mod = false, finger = null, ch = null, sym
 let posEls = [];
 let spaceKey = null;
 
+// In Typewriter the board is the typewriter's, its keys at the places of yours (see TW_ROWS),
+// with a blank key where it has none and the computer's own keys around them as they are.
 function buildKeyboard() {
-  const rows = LAYOUTS[state.settings.layout].rows;
+  const tw = twOn();
+  const rows = tw ? TW_ROWS : LAYOUTS[state.settings.layout].rows.map((chars) => [...chars]);
+  boardShifted = tw ? TW_SHIFTED : SHIFTED;
+  boardUnshift = tw ? TW_UNSHIFT : UNSHIFT;
+  boardRows = rows.map((row) => row.map((ch) => (ch && ch >= " " ? ch : "")));
   const fingers = FINGER_PATTERNS[state.settings.fingerPattern] || FINGER_PATTERNS.angle;
   keyEls = new Map();
   litKeys = [];
@@ -11744,17 +12111,25 @@ function buildKeyboard() {
     const row = node("div", "kb-row");
     posEls[r] = [];
     if (r === 1) named(["Tab"], row.appendChild(makeKey({ label: KEY_NAMES.tab, w: 1.5, mod: true })));
-    if (r === 2) named(["CapsLock"], row.appendChild(makeKey({ label: KEY_NAMES.caps, w: 1.75, mod: true })));
+    if (r === 2) named(["CapsLock"], row.appendChild(makeKey({ label: tw ? "shift lock" : KEY_NAMES.caps, w: 1.75, mod: true })));
     if (r === 3) shiftKeys.L = named(["ShiftLeft"], row.appendChild(makeKey({ label: KEY_NAMES.shift, w: 2.25, mod: true })));
-    [...chars].forEach((ch, i) => {
-      const wide = r === 1 && i === chars.length - 1;
-      const key = makeKey({ label: ch, w: wide ? 1.5 : 1, finger: fingers[r][i], ch });
+    chars.forEach((ch, i) => {
+      const w = r === 1 && i === chars.length - 1 ? 1.5 : 1;
+      const finger = fingers[r][i];
+      let key;
+      if (ch == null) {
+        key = makeKey({ w }); // the typewriter has no key here
+        key.classList.add("blank");
+      } else if (ch === "\b") key = makeKey({ label: "back", w, mod: true, finger, ch });
+      else if (ch === "\t") key = makeKey({ sym: "\u21e5", w, mod: true, finger });
+      else key = makeKey({ label: ch, w, finger, ch });
       if (r === 2 && (i === 3 || i === 6)) key.classList.add("home");
       posEls[r].push(key);
       named([CODE_ROWS[r][i]], key);
       row.appendChild(key);
     });
-    if (r === 0) named(["Backspace"], row.appendChild(makeKey({ label: KEY_NAMES.back, w: 2, mod: true })));
+    // Your own Backspace works on the typewriter too, where it erases nothing either.
+    if (r === 0) named(["Backspace"], row.appendChild(makeKey({ label: tw ? "back" : KEY_NAMES.back, w: 2, mod: true })));
     if (r === 2) named(["Enter", "NumpadEnter"], row.appendChild(makeKey({ label: KEY_NAMES.enter, w: 2.25, mod: true })));
     if (r === 3) shiftKeys.R = named(["ShiftRight"], row.appendChild(makeKey({ label: KEY_NAMES.shift, w: 2.75, mod: true })));
     return row;
@@ -11911,7 +12286,7 @@ function keyFor(ch) {
   if (ch == null) return null;
   let key = keyEls.get(ch);
   if (key) return { el: key, shift: false, finger: Number(key.dataset.f) };
-  const base = UNSHIFT[ch] || ch.toLowerCase();
+  const base = boardUnshift[ch] || ch.toLowerCase();
   key = keyEls.get(base);
   return key && base !== ch ? { el: key, shift: true, finger: Number(key.dataset.f) } : null;
 }
@@ -11923,7 +12298,7 @@ function markNextKey() {
   let main = null;
   let shift = null;
   if (lesson && !lesson.done) {
-    const target = keyFor(lesson.zh ? pinyinFit(lesson, imeText).next : lesson.text[lesson.pos]);
+    const target = keyFor(lesson.zh ? pinyinFit(lesson, imeText).next : lesson.tw ? twNext(lesson) : lesson.text[lesson.pos]);
     if (target) {
       main = target.el;
       if (target.shift) shift = target.finger <= 3 ? shiftKeys.R : shiftKeys.L;
@@ -12377,6 +12752,10 @@ function renderProgress() {
     el.progSub.textContent = h.length
       ? `${count} in Chinese and ${fmtDuration(typing)} of typing in all.`
       : "Chinese tests keep their own record, and it starts with your first one.";
+  } else if (twOn()) {
+    el.progSub.textContent = h.length
+      ? `${count} on the typewriter and ${fmtDuration(typing)} of typing in all.`
+      : "Typewriter tests keep their own record, and it starts with your first one.";
   } else {
     el.progSub.textContent = h.length
       ? `${count} on ${layout} and ${fmtDuration(typing)} of typing in all.`
@@ -12384,7 +12763,7 @@ function renderProgress() {
   }
   renderCalendar();
   renderDay();
-  fillStats(el.allStats, figures(h, typing));
+  fillStats(el.allStats, figures(h, typing, state.best));
   el.progEmpty.hidden = h.length > 0;
   el.progBody.hidden = !h.length;
   if (!h.length) return;
@@ -12403,11 +12782,15 @@ function renderProgress() {
   drawAllCharts();
 }
 
-function figures(tests, ms) {
+// record is how far Step up went, which every layout and language share, so it doesn't come
+// from these tests.
+function figures(tests, ms, record = 0) {
   const any = tests.length > 0;
   return {
     time: ms,
     tests: tests.length,
+    chars: tests.reduce((sum, e) => sum + charsOf(e), 0),
+    record: record || null,
     top: any ? Math.max(...tests.map((e) => e.wpm)) : null,
     avg: any ? mean(tests.map((e) => e.wpm)) : null,
     topAcc: any ? Math.max(...tests.map((e) => e.acc)) : null,
@@ -12415,12 +12798,15 @@ function figures(tests, ms) {
   };
 }
 
-// Six figures, each colored like the charts it goes with. Averages are plain averages of
-// your tests, with no test counting more than another.
+// Eight figures, each colored like the charts it goes with. Averages are plain averages of
+// your tests, with no test counting more than another. Step up record is the most words Step up
+// reached, the only place it shows.
 function fillStats(box, f) {
   const items = [
     ["time", "Typing time", fmtDuration(f.time)],
     ["tests", "Tests", f.tests.toLocaleString("en-US")],
+    ["chars", "Characters typed", fmtNum(f.chars)],
+    ["record", "Step up record", f.record],
     ["speed", "Top speed", f.top],
     ["speed", "Average speed", f.avg],
     ["acc", "Top accuracy", f.topAcc],
@@ -12434,6 +12820,8 @@ function fillStats(box, f) {
       dd.textContent = "None";
     } else if (kind === "speed") {
       dd.append(fmtSpeed(value), node("small", null, unitLabel()));
+    } else if (kind === "record") {
+      dd.append(value.toLocaleString("en-US"), node("small", null, value === 1 ? "word" : "words"));
     } else if (kind === "acc") {
       dd.textContent = fmtPct(value);
     } else {
@@ -12449,7 +12837,7 @@ function renderDay() {
   const day = prog.day || today;
   const tests = testsNow().filter((e, i) => testDays[i] === day);
   el.dayTitle.textContent = day === today ? "Today" : fmtDay(day);
-  fillStats(el.dayStats, figures(tests, state.daily[day] || 0));
+  fillStats(el.dayStats, figures(tests, state.daily[day] || 0, state.reach[day] || 0));
   const whose = day === today ? "Today's" : "This day's";
   el.dayNote.textContent = tests.length
     ? `${whose} ${tests.length === 1 ? "test is" : `${tests.length.toLocaleString("en-US")} tests are`} shaded blue in the charts over time.`
@@ -13862,40 +14250,41 @@ function renderAnaRecent(A) {
 
 // Practice these starts tests built from the analysis on screen, back on the Practice tab.
 // They all come from the keys picked now, and they keep coming until you choose Back to your
-// tests. Their keys are English, so they switch Chinese off, and state.drillBack keeps the
-// language to go back to. It's saved, so leaving during a drill brings Chinese back next
-// time too (see hydrate). Starting again during a drill keeps it.
+// tests. Their keys are English, on your own keyboard, so they switch Chinese and Typewriter
+// off, and state.drillBack keeps the language to go back to. It's saved, so leaving during a
+// drill brings that language back next time too (see hydrate). Starting again during a drill
+// keeps it.
 function startDrill() {
   if (!ready) return;
   const A = analysisNow || analyze(profile().history, state.settings);
   const plan = drillPlan(A);
   if (!plan.keys.length && !plan.pairs.length) return;
-  const zh = zhOn();
-  if (zh) setSetting("language", "en");
+  const away = state.settings.language === "en" ? "" : state.settings.language;
+  if (away) setSetting("language", "en");
   showView("practice");
   // The card can sit partway down Analysis. This brings the top of Practice into view, and on
   // a phone it moves what's on screen too, which can sit apart from the page's own scroll.
   document.body.scrollIntoView({ block: "start" });
   drillLesson(plan);
-  if (zh) {
-    state.drillBack = "zh"; // after the switch, whose usual test would have dropped it
+  if (away) {
+    state.drillBack = away; // after the switch, whose usual test would have dropped it
     scheduleSave();
   }
   renderFocus();
   checkGoals();
 }
 
-// Back to your tests ends Practice these and starts your usual next test, in Chinese again
-// if Practice these switched it off. What you typed of the drill still counts, and the next
-// key you press types into the new test.
+// Back to your tests ends Practice these and starts your usual next test, in Chinese or on
+// the typewriter again if Practice these switched that off. What you typed of the drill still
+// counts, and the next key you press types into the new test.
 function endDrill() {
   if (!ready || !(lesson && lesson.drill)) return;
   if (view !== "practice") {
     showView("practice");
     document.body.scrollIntoView({ block: "start" }); // from the Analysis card, as in startDrill
   }
-  if (state.drillBack === "zh" && !zhOn()) {
-    setSetting("language", "zh"); // which starts the new test too
+  if (state.drillBack && state.settings.language !== state.drillBack) {
+    setSetting("language", state.drillBack); // which starts the new test too
   } else {
     newLesson();
     refreshKeyboard();
@@ -13972,7 +14361,7 @@ const EFFECTS = {
   averageOver: ["practice"],
   showHands: ["hands"],
   zoom: ["zoom"],
-  language: ["lesson", "keyboard", "practice", "live"],
+  language: ["build", "lesson", "keyboard", "practice", "live"], // the typewriter has a board of its own
   pinyin: ["theme"],
   pinyinSize: ["theme", "lines"],
 };
@@ -16125,6 +16514,22 @@ function showView(name) {
   updateHands();
 }
 
+// The typewriter's character for a key you press, found by where the key sits, whatever your
+// layout. Shift and Caps Lock both shift it, since Caps Lock stands in for the shift lock, which
+// shifts every key. \b is the backspace and null a key the typewriter doesn't have. A key with
+// no place to go by, from a keyboard that gives no code, is taken as it types.
+function twChar(e) {
+  if (e.code === "Space") return " ";
+  const pos = CODE_POS[e.code];
+  if (!pos) return e.code && e.code !== "Unidentified" ? null : typeof e.key === "string" && e.key.length === 1 ? e.key : null;
+  const base = TW_ROWS[pos[0]][pos[1]];
+  if (base == null || base === "\t") return null;
+  if (base === "\b") return base;
+  const caps = typeof e.getModifierState === "function" && e.getModifierState("CapsLock");
+  if (!e.shiftKey && !caps) return base;
+  return isLower(base) ? base.toUpperCase() : TW_SHIFTED[base] || base;
+}
+
 function emulatedChar(e) {
   if (e.code === "Space") return " ";
   const pos = CODE_POS[e.code];
@@ -16135,8 +16540,11 @@ function emulatedChar(e) {
   return e.shiftKey ? SHIFTED[base] || base : base;
 }
 
+// On the typewriter Caps Lock is the shift lock, so the warning calls it that.
 function updateCaps(e) {
-  if (e && typeof e.getModifierState === "function") el.capsWarn.hidden = !e.getModifierState("CapsLock");
+  if (!e || typeof e.getModifierState !== "function") return;
+  el.capsWarn.hidden = !e.getModifierState("CapsLock");
+  if (!el.capsWarn.hidden) el.capsWarn.textContent = twOn() ? "Shift lock is on." : "Caps Lock is on.";
 }
 
 /* Input methods ------------------------------------------------------------ */
@@ -16304,7 +16712,22 @@ function onKeyDown(e) {
   if (!ready || !lesson) return;
   if (e.key === "Backspace") {
     e.preventDefault();
-    backspace();
+    if (!(e.repeat && lesson.tw)) backspace(); // a typewriter's backspace takes a press for each place
+    return;
+  }
+  if (lesson.tw) {
+    // A Typewriter test takes each key as the typewriter's key in its place. A key it has no
+    // key for types nothing, here or through the hidden input.
+    const ch = twChar(e);
+    if (ch == null) {
+      if (e.key.length === 1) e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    if (e.repeat) return;
+    if (document.activeElement !== el.sink) focusSink();
+    if (ch === "\b") backspace();
+    else strike(ch);
     return;
   }
   let ch = e.key;
