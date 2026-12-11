@@ -4123,21 +4123,23 @@ const hasChars = (copy) => Object.entries((copy && copy.chars && typeof copy.cha
 // and a test here pasted into after its first key, whose paste charsOf counts and the count
 // doesn't, lets as much back in. And a merged copy isn't a left copy, so a test a left copy's
 // count holds and its history leaves out can be counted again when a copy like this one that
-// holds it joins after that left copy has. A left copy leaves out the tests from over a minute
-// before its browser's last save that got through, and all but the newest 30 of each layout, so
-// that's a test its browser had counted and never got into the main copy before it went away,
-// one it took in from a copy like this one or typed while its saves failed. Every way found
-// needs a save that fails, or a page that goes away within a minute of reading the cloud with
-// the test behind 30 newer ones. Treating the days a merged copy took from a left copy as a
-// left copy's would stop most of that, but would also keep as much of this copy's last tests
-// out as that day's count holds of typing that never became a test, and that would happen far
-// more often. Copies with no count come from pages from before the count and from a browser
-// that has never counted a character (its only tests pasted in, until its next load or merge),
-// and from the backups either made and the daily copies of what either saved. A left copy from
-// a page with the count always has one, since it carries the last three days that have one,
-// however old. So all of that only matters while one of those pages or browsers still saves,
-// when a cloud copy one of them saved last is read, and when one of those backups or daily
-// copies is restored, and then for every test such a copy holds.
+// holds it joins after that left copy has, unless a Reset progress of its layout came between.
+// A left copy leaves out the tests from over a minute before its page's last save that got
+// through, and all but the newest 30 of each layout, so this takes a page that went away
+// holding a test its count held that was in neither the main copy nor its left copy. That's
+// rare, since it needs something like a save that failed, hadn't finished or was lost to
+// another made at the same moment, or a page that went away before its next save once a read, a
+// load, a sign in or a restore had brought the test in. Treating the days a merged copy took
+// from a left copy as a left copy's would stop most of that, but would also keep as much of
+// this copy's last tests out as that day's count holds of typing that never became a test
+// whenever a left copy with a count for that day folds in first, and that would happen far more
+// often. Copies with no count come from pages from before the count and from a browser that has
+// never counted a character (its only tests pasted in, until its next load or merge), and from
+// the backups either made and the daily copies of what either saved. A left copy has one
+// whenever its browser does, since it carries the last three days that have one, however old.
+// So all of that only matters while one of those pages or browsers still saves, when a cloud
+// copy one of them saved last is read, and when one of those backups or daily copies is
+// restored, and then for every test such a copy holds.
 function joinChars(out, counted) {
   const slim = Boolean(counted.leftAt);
   const dayOf = (e) => dayKey(new Date(Number(e.ts)));
@@ -4644,10 +4646,11 @@ function sendLeaving() {
   leftCopy = true;
   // Merging only ever adds, so the copy leaves out what the main copy should already have,
   // which keeps it small enough for the browser to finish sending after the page is gone.
-  // That's tests from over a minute before this browser's last cloud save that got through,
-  // and all but the last three days that have a total. It also keeps only the newest tests of
-  // each layout, which can leave out one the main copy doesn't have yet, and the next regular
-  // save brings that one (see joinChars for what that can do to the characters typed).
+  // That's tests from over a minute before this page's last cloud save that got through, all
+  // but the newest tests of each layout, and all but the last three days that have a total.
+  // Either cut can leave out a test the main copy doesn't have yet (one a restore has just
+  // brought in, say), and the next regular save brings it (see joinChars for what that can do
+  // to the characters typed).
   const copy = snapshot();
   const since = Cloud.lastOk - 60000;
   let room = APP.leftDetail; // the newest tests keep their keystrokes too, while they fit
