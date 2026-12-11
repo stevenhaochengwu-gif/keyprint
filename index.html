@@ -4115,16 +4115,22 @@ const hasChars = (copy) => Object.entries((copy && copy.chars && typeof copy.cha
 // longer holds. Those are tests from before its last Reset progress (lastReset, which no
 // restore undoes and no sign in replaces, where resetAt can be both), older than the oldest of
 // a full history, or, for a copy a browser left as it went away (leftAt), which holds only the
-// tests it hadn't saved yet, from a day it counts. Nothing says which of them it counted, so
+// tests it hadn't saved yet, from a day it carries. Nothing says which of them it counted, so
 // on each day they only add what's more than the count holds beyond the tests the counted copy
 // still has, which keeps a test a Reset progress took away from being counted again, while a
 // test the count never had still joins when that day's count is all the counted copy's own
 // tests. It's an estimate. Typing that day that never became a test (a try left early, Write)
 // keeps as much of them out, and a test here pasted into after its first key, whose paste
-// charsOf counts and the count doesn't, lets as much back in. Copies with no count come from
-// pages from before the count (or are left copies that counted nothing in their three days,
-// whose tests the main copy hasn't counted), so that only matters on days one of those older
-// pages could still save.
+// charsOf counts and the count doesn't, lets as much back in. And a merged copy isn't a left
+// copy, so a test a left copy's count holds and its history leaves out (one its browser took in
+// from this copy after its last save that got through, typed over a minute before that save)
+// is counted again when a browser folds that left copy and then this one. Treating the days a
+// merged copy took from a left copy as a left copy's would stop that, but would also keep as
+// much of this copy's last tests out as that day's count holds of typing that never became a
+// test, which is far more common. Copies with no count come from pages from before the count,
+// since a left copy carries the last three days that have one however old, or from a browser
+// that has never counted a character (its only tests pasted in), so all of that only matters on
+// days one of those older pages could still save, and for tests that were only ever pasted.
 function joinChars(out, counted) {
   const slim = Boolean(counted.leftAt);
   const dayOf = (e) => dayKey(new Date(Number(e.ts)));
@@ -4502,9 +4508,9 @@ async function readCloud(known) {
 
 // Folds in each left copy that is newer than the last one merged from that browser, and
 // notes it, so a copy that stays in the cloud is only ever merged once. The copies with a count
-// of the characters typed go first, newest first among them as before (the sort is stable), so
-// the tests a copy from a page from before the count holds join on top of what the others
-// counted, whichever browser went away last (see joinChars).
+// of the characters typed go first, otherwise in the order they came, as before (newest written
+// first for an account), so the tests a copy from a page from before the count holds join on
+// top of what the others counted, whichever browser went away last (see joinChars).
 function foldLeft(base, left, keepMine) {
   let out = base;
   for (const [id, copy] of [...left].sort((a, b) => hasChars(b[1]) - hasChars(a[1]))) {
