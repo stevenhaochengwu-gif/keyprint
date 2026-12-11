@@ -3745,7 +3745,7 @@ let ready = false;
 let legacyText = ""; // pasted text from version 2, turned into a saved document on start
 
 function newProfile() {
-  return { unlocked: state.settings.startKeys, keys: {}, history: [], customPos: 0, resetAt: 0 };
+  return { unlocked: state.settings.startKeys, keys: {}, history: [], customPos: 0, resetAt: 0, lastReset: 0 };
 }
 
 // Every keyboard layout keeps its own letter speeds, unlocks and test history. The typewriter
@@ -4112,25 +4112,47 @@ const hasChars = (copy) => Object.entries((copy && copy.chars && typeof copy.cha
 // a restored backup, an account no browser has opened since, or a copy an older page saved,
 // adds what it typed. The merged copy then has a count, so hydrate never folds its tests in
 // again. Tests the counted copy holds are in its count already, and so may be ones it no
-// longer holds, the oldest of a full history or ones from before its own Reset progress, so
-// those stay out. A copy left by a browser as it went away (leftAt) counts only its last few
-// days and holds only the tests it hadn't saved yet, so on those days nothing joins it.
+// longer holds. Those are tests from before its last Reset progress (lastReset, which no
+// restore undoes and no sign in replaces, where resetAt can be both), older than the oldest of
+// a full history, or, for a copy a browser left as it went away (leftAt), which holds only the
+// tests it hadn't saved yet, from a day it counts. Nothing says which of them it counted, so
+// on each day they only add what's more than the count holds beyond the tests the counted copy
+// still has. A day then never counts the same test twice, and a test the count never had
+// still joins when that day's count is all the counted copy's own tests.
 function joinChars(out, counted) {
   const slim = Boolean(counted.leftAt);
+  const dayOf = (e) => dayKey(new Date(Number(e.ts)));
+  const typed = {}; // each day's characters of the tests the counted copy holds
+  for (const p of Object.values(counted.profiles || {})) {
+    for (const e of (p && Array.isArray(p.history) && p.history) || []) {
+      if (e) typed[dayOf(e)] = (typed[dayOf(e)] || 0) + charsOf(e);
+    }
+  }
+  const sure = {}; // each day's characters of tests only the other copy holds, which it can't have counted
+  const maybe = {}; // the same for tests it may have counted
   for (const [id, p] of Object.entries(out.profiles)) {
+    if (!p || !Array.isArray(p.history)) continue;
     const had = (counted.profiles || {})[id] || {};
     const history = Array.isArray(had.history) ? had.history : [];
     const known = new Set(history.map((e) => e && `${e.ts}|${e.wpm}`));
     let oldest = Infinity;
     for (const e of history) if (e && Number(e.ts) < oldest) oldest = Number(e.ts);
     const from = history.length >= APP.historyLimit ? oldest : 0;
-    const resetAt = Number(had.resetAt) || 0;
-    for (const e of p.history || []) {
-      if (!e || known.has(`${e.ts}|${e.wpm}`) || !(Number(e.ts) >= from) || !(Math.max(Number(e.ts), Number(e.at) || 0) >= resetAt)) continue;
+    const cut = Math.max(Number(had.resetAt) || 0, Number(had.lastReset) || 0);
+    for (const e of p.history) {
+      if (!e || known.has(`${e.ts}|${e.wpm}`)) continue;
       const n = charsOf(e);
-      const day = dayKey(new Date(Number(e.ts)));
-      if (n > 0 && !(slim && Number(counted.chars[day]) > 0)) out.chars[day] = (Number(out.chars[day]) || 0) + n;
+      if (!(n > 0)) continue;
+      const day = dayOf(e);
+      const may = !(Number(e.ts) >= from) || !(Math.max(Number(e.ts), Number(e.at) || 0) >= cut) || (slim && Number(counted.chars[day]) > 0);
+      const into = may ? maybe : sure;
+      into[day] = (into[day] || 0) + n;
     }
+  }
+  for (const day of new Set([...Object.keys(sure), ...Object.keys(maybe)])) {
+    const beyond = Math.max(0, (Number(counted.chars[day]) || 0) - (typed[day] || 0));
+    const n = (sure[day] || 0) + Math.max(0, (maybe[day] || 0) - beyond);
+    if (n > 0) out.chars[day] = (Number(out.chars[day]) || 0) + n;
   }
 }
 
@@ -4288,6 +4310,9 @@ function mergeSaves(mine, theirs, keepMine) {
   else if ((theirs.restoredAt || 0) > (mine.restoredAt || 0)) mine = undoResets(mine, restoredAt, theirs);
   const newer = (theirs.savedAt || 0) > (mine.savedAt || 0) ? theirs : mine;
   const out = JSON.parse(JSON.stringify(newer));
+  // A merged copy holds more than a copy left by a browser as it went away, so it isn't one,
+  // even when it starts from one (see joinChars).
+  delete out.leftAt;
   if (keepMine) out.settings = JSON.parse(JSON.stringify(mine.settings || {}));
   // The migrations in hydrate only change settings, so the version goes with the settings
   // kept. Otherwise settings from an older page would skip a migration they need, or ones
@@ -4298,8 +4323,10 @@ function mergeSaves(mine, theirs, keepMine) {
   for (const id of new Set([...Object.keys(mine.profiles || {}), ...Object.keys(theirs.profiles || {})])) {
     const a = (mine.profiles || {})[id];
     const b = (theirs.profiles || {})[id];
+    // A profile only one copy has is taken as it is. One that's null, as in a backup edited by
+    // hand, stands for nothing, so with nothing on the other side it's left out.
     if (!a || !b) {
-      out.profiles[id] = JSON.parse(JSON.stringify(a || b));
+      if (a || b) out.profiles[id] = JSON.parse(JSON.stringify(a || b));
       continue;
     }
     const resetAt = Math.max(a.resetAt || 0, b.resetAt || 0);
@@ -4326,7 +4353,8 @@ function mergeSaves(mine, theirs, keepMine) {
       unlocked = Math.max(a.unlocked || 0, b.unlocked || 0);
     }
     const base = newer === theirs ? b : a;
-    out.profiles[id] = { ...base, resetAt, keys, unlocked, history: [...tests.values()].sort((x, y) => x.ts - y.ts) };
+    const lastReset = Math.max(Number(a.lastReset) || 0, Number(b.lastReset) || 0);
+    out.profiles[id] = { ...base, resetAt, lastReset, keys, unlocked, history: [...tests.values()].sort((x, y) => x.ts - y.ts) };
   }
   // Each day keeps the most of both copies, typing time, clean typing, the characters typed and
   // how far Step up went, and so does Step up's record.
@@ -5099,6 +5127,9 @@ function hydrate(saved) {
       history: trimDetail(Array.isArray(p.history) ? p.history.slice(-APP.historyLimit) : []),
       customPos: Math.max(0, Math.round(p.customPos) || 0),
       resetAt: Number(p.resetAt) || 0,
+      // When it was last reset, which a restore never undoes, for Characters typed (see
+      // joinChars). A clock that ran fast can't put it more than a day ahead.
+      lastReset: clamp(Number(p.lastReset) || 0, 0, Date.now() + 86400000),
     };
   }
   state.savedAt = Number(saved.savedAt) || 0;
@@ -6540,15 +6571,21 @@ function addChars(n) {
 // back, so its test counts up to the furthest place it reached.
 const typedUpto = (L) => (L.tw ? Math.min(L.text.length, L.far) : Math.min(L.text.length, L.pos + (L.errAt[L.pos] ? 1 : 0)));
 
+// Notes whether the key landing at the cursor comes from a paste or a drop. The last key at a
+// place is what stands there, right or wrong, so that's what Characters typed goes by.
+const notePaste = (L) => {
+  if (L.pos < L.text.length) L.fromPaste[L.pos] = L.pasting ? 1 : 0;
+};
+
 // Adds a test's characters up to upto, leaving out any it already added (charsIn), so a test
-// counted when the page was hidden partway only adds the rest later. Characters pasted or
-// dropped into it weren't typed, wherever they went in, and that includes a paste still going
-// in as the test ends (pasteFrom). Everything else was, a word swiped on a phone or committed
-// by an input method all at once included, though such a word has no time to count toward
-// speed (see typeRun). Says whether it added any.
+// counted when the page was hidden partway only adds the rest later. A place whose last key
+// came from a paste or a drop (fromPaste) wasn't typed, wherever it went in, a paste still
+// going in as the test ends included, and one typed again by hand afterwards was. Everything
+// else was, a word swiped on a phone or committed by an input method all at once included,
+// though such a word has no time to count toward speed (see typeRun). Says whether it added any.
 function countChars(L, upto) {
-  const pasting = L.pasteFrom >= 0 ? Math.max(0, upto - L.pasteFrom) : 0;
-  const n = upto - Math.min(upto, L.pasted + pasting);
+  let n = 0;
+  for (let i = 0; i < upto; i++) if (!L.fromPaste[i]) n += 1;
   if (n <= L.charsIn) return false;
   addChars(n - L.charsIn);
   L.charsIn = n;
@@ -6666,6 +6703,24 @@ function twSettings(s) {
   return { ...s, marks: marks.join("") };
 }
 
+// Which of the two the typewriter has no key for, a 1 and an exclamation mark, the tests can
+// hold, so the page only says how to type those. A test made from words holds the marks
+// twSettings gives it, and My text and Write's questions, typed as they're written, hold what
+// the one on screen holds.
+function twMakes(L) {
+  if (L && (L.passage || L.warm)) return ["1", "!"].filter((ch) => L.text.includes(ch));
+  const t = twSettings(state.settings);
+  return t.punctuation ? ["1", "!"].filter((ch) => t.marks.includes(ch)) : [];
+}
+
+// How to type them, in words, with the key that goes back as the keyboard on screen names it.
+function twHowText(makes, back) {
+  const parts = [];
+  if (makes.includes("1")) parts.push("a 1 as an l");
+  if (makes.includes("!")) parts.push(`an exclamation mark as an apostrophe, ${back}, then a period`);
+  return parts.length ? `Type ${parts.join(", and ")}.` : "";
+}
+
 // Tab gives new text. In My text it moves on to the next passage, and in Practice these it
 // gives new text from the same plan, so you stay in Practice these until you go back.
 function skipAhead() {
@@ -6763,8 +6818,8 @@ function startLesson(text, attempt = 1, drill = null, zh = null, passage = null)
     misses: [], // the first wrong key at each position that went wrong, as [index, key, ms before it]
     missed: 0,  // positions that went wrong, each counted once, for Step up's mistakes
     untimed: 0, // characters that came in before any time ran, which don't count toward speed
-    pasted: 0,  // places a paste or a drop filled, which Characters typed leaves out
-    pasteFrom: -1, // where a paste going in now started, or -1, see typeRun
+    fromPaste: new Uint8Array(text.length), // 1 where the last key at a place came from a paste or a drop
+    pasting: false, // a paste or a drop is going in now, see typeRun
     imeKeys: 0, // keys that went into the input method since the clock started
     composed: false, // whether the input method has built a word since the clock started
     imeLate: false, // whether the clock started while a word was already being spelled
@@ -6819,6 +6874,7 @@ function typeChar(ch) {
   const L = lesson;
   if (performance.now() < coolUntil) return; // the failed text is still fading out
   if (!L || L.done) return;
+  notePaste(L);
   wakeCue();
   const now = performance.now();
   countTime(L, now);
@@ -7018,6 +7074,7 @@ function strike(ch) {
   const L = lesson;
   if (performance.now() < coolUntil) return; // the failed text is still fading out
   if (!L || L.done) return;
+  notePaste(L);
   wakeCue();
   const now = performance.now();
   countTime(L, now);
@@ -7680,11 +7737,13 @@ function renderFocus() {
     el.focus.hidden = false;
     el.focusCap.hidden = true;
     el.focusMeter.hidden = true;
-    el.focusDetail.hidden = false;
     el.focusDetail.classList.add("chips");
     el.focusTitle.replaceChildren("Typewriter, ", node("strong", null, `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`));
     const places = twPlaces();
-    el.focusDetail.replaceChildren(twHow("1", ["l"]), twHow("!", ["'", places ? "back" : "delete", "."]));
+    // Only the ones the tests can hold, so none with Punctuation and symbols off.
+    const makes = twMakes(null);
+    el.focusDetail.hidden = !makes.length;
+    el.focusDetail.replaceChildren(...makes.map((ch) => (ch === "1" ? twHow("1", ["l"]) : twHow("!", ["'", places ? "back" : "delete", "."]))));
     el.focus.title = places
       ? "The typewriter has no 1 or exclamation mark key. Its backspace, back, sits where your keyboard has its 1, and it erases nothing, so a wrong key stays wrong."
       : "The typewriter has no 1 or exclamation mark key, and it erases nothing, so delete only moves back and a wrong key stays wrong.";
@@ -9606,26 +9665,32 @@ function renderKeyNote() {
     el.keyNote.textContent = inputNote;
     return;
   }
-  if (writeOn() && lesson && lesson.warm && Write.note) {
-    el.keyNote.textContent = Write.note; // why these questions are general ones
-    return;
-  }
-  if (zhOn()) {
-    el.keyNote.textContent = "Type the pinyin, then pick the word with Space or its number.";
-    return;
-  }
+  // Why a warm-up's questions are general ones, which the typewriter's note follows.
+  const why = writeOn() && lesson && lesson.warm && Write.note ? Write.note : "";
   if (lesson && lesson.tw) {
     // Only a typewriter test types as the typewriter does. Write's box and your piece are
     // ordinary text, typed with your own keys. A phone's keyboard types what it shows, so there
     // the note says what to type, and its delete is back (see twPlaces). On a keyboard it says
     // so too, except in Step up and Words, where the line above the text shows it (see
-    // renderFocus). Adaptive still says which letter comes next.
+    // renderFocus). Either way it only names what the test can hold (twMakes). Adaptive still
+    // says which letter comes next.
     const next = s.mode === "adaptive" ? APP.letterOrder[p.unlocked] : "";
     const shown = s.mode === "words" || s.mode === "step";
-    const how = twPlaces()
-      ? `Your keys type as the typewriter's keys in their places, and back erases nothing.${shown ? "" : " Type a 1 as an l, and an exclamation mark as an apostrophe, back, then a period."}`
-      : "Type a 1 as an l, and an exclamation mark as an apostrophe, delete, then a period. Delete only moves back.";
-    el.keyNote.textContent = next ? `Next letter ${next}. ${how}` : how;
+    const places = twPlaces();
+    const make = twHowText(twMakes(lesson), places ? "back" : "delete");
+    const how = places
+      ? `Your keys type as the typewriter's keys in their places, and back erases nothing.${shown || !make ? "" : ` ${make}`}`
+      : make ? `${make} Delete only moves back.` : "Delete only moves back, since the typewriter erases nothing.";
+    const note = next ? `Next letter ${next}. ${how}` : how;
+    el.keyNote.textContent = why ? `${why} ${note}` : note;
+    return;
+  }
+  if (why) {
+    el.keyNote.textContent = why;
+    return;
+  }
+  if (zhOn()) {
+    el.keyNote.textContent = "Type the pinyin, then pick the word with Space or its number.";
     return;
   }
   if (s.mode !== "adaptive") {
@@ -14162,15 +14227,17 @@ function renderAnalysis() {
       seen.some((e) => langOf(e) === "typewriter") ? "Typewriter" : "",
     ].filter(Boolean);
     const named = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]}` : kinds[0];
-    // The tests that count are English ones outside My text, which is worth saying once others
-    // have been typed, or while the tests on show are another kind.
+    // The tests that count are English ones outside My text. In English is worth saying once
+    // Chinese or Typewriter tests have been typed, or while either is on, and outside My text
+    // once My text tests have been, or while My text is chosen, Chinese included, since the
+    // English tests the note sends you to would then be My text.
     const english = kinds.includes("Chinese") || kinds.includes("Typewriter") || zhOn() || twOn();
-    const outside = kinds.includes("My text") || (s.mode === "custom" && !zhOn());
+    const outside = kinds.includes("My text") || s.mode === "custom";
     const where = english ? ` in English${outside ? ", outside My text," : ""}` : outside ? " outside My text" : "";
     if (!seen.length) {
       el.anaEmptyText.textContent = `Finish ${more}${where} and this page shows which keys, switches and fingers your mistakes come from, then builds a test to practice them.`;
     } else if (!A.tests && !own.length) {
-      el.anaEmptyText.textContent = `${named} tests don't keep every key, so they can't show here. Finish ${more}${english ? where : " of another kind"} and your analysis fills in.`;
+      el.anaEmptyText.textContent = `${named} tests don't keep every key, so they can't show here. Finish ${more}${where} and your analysis fills in.`;
     } else if (!A.tests) {
       const old = kinds.length
         ? `${named} tests don't keep every key, and the rest of yours were saved before every key was kept, so none of them can show here.`
@@ -15064,7 +15131,13 @@ function onResetClick() {
     if (!lesson.counted && lesson.start) countChars(lesson, typedUpto(lesson));
     lesson.counted = true;
   }
-  state.profiles[profileId()] = { ...newProfile(), resetAt: Date.now() }; // the record on show, QWERTY's on the typewriter
+  const now = Date.now();
+  state.profiles[profileId()] = { ...newProfile(), resetAt: now, lastReset: now }; // the record on show, QWERTY's on the typewriter
+  // The weak keys that record named go with it, so none of them is held on to in the new one.
+  delete weakBefore[profileId()];
+  delete weakMarkBefore[profileId()];
+  weakCache = null;
+  weakMarkCache = null;
   buildKeyboard();
   renderPractice();
   syncSettingsUI();
@@ -16838,23 +16911,20 @@ function zhMark(ch) {
 // keys. While they go in, they're the whole test, since one that ends among them was typed
 // in no time at all, and then they're the part they typed. What's left of them once the test
 // is done is dropped, so none of it starts the next test before you've seen it. A paste or a
-// drop (pasted) was never typed, so the places it fills stay out of Characters typed (see
-// countChars), and while it goes in, every place from where it started counts as its own.
+// drop (pasted) was never typed, so the places its keys land on stay out of Characters typed
+// until a key typed by hand lands there again (see countChars and notePaste).
 function typeRun(chars, zh, pasted) {
   const L = lesson;
   if (!L || L.done) return;
   const untimed = !L.start || (zh && !L.strokes && (L.imeLate || (!L.composed && L.imeKeys < 2)));
   if (untimed) L.untimed = L.text.length;
-  if (pasted) L.pasteFrom = typedUpto(L);
+  L.pasting = Boolean(pasted);
   for (const ch of chars) {
     if (lesson !== L) break;
     typeChar(zh ? zhMark(ch) : ch);
   }
+  L.pasting = false;
   if (untimed) L.untimed = L.pos;
-  if (pasted) {
-    L.pasted += Math.max(0, typedUpto(L) - L.pasteFrom);
-    L.pasteFrom = -1;
-  }
 }
 
 // A key typed straight into a Chinese test, with no input method taking it. A mark key types
