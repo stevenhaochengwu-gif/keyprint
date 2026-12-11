@@ -5703,9 +5703,12 @@ function decorate(words, s, adaptive, boost = null) {
     const hit = list.find(([, to]) => r < to);
     return hit ? hit[0] : "";
   };
+  // An Adaptive test only holds the letters you've unlocked, so a letter that comes with a mark
+  // (the s of a possessive, the letter in x=12) has to be one of them. Other tests take any letter.
+  const letterOk = (ch) => !adaptive || APP.letterOrder.indexOf(ch) < profile().unlocked;
 
   if (has("'")) {
-    const canS = !adaptive || APP.letterOrder.indexOf("s") < profile().unlocked;
+    const canS = letterOk("s");
     const more = up("'");
     out = out.map((w) => {
       const r = Math.random();
@@ -5746,6 +5749,9 @@ function decorate(words, s, adaptive, boost = null) {
     for (let tries = 0; tries < 6 && !weakDigits.some((d) => n.includes(d)); tries++) n = draw(max);
     return n;
   };
+  // The letter in x=12. In Adaptive it's one of these you've unlocked, and with none of them
+  // unlocked yet that stand in is left out.
+  const unknowns = ["x", "y", "n", "a", "b"].filter(letterOk);
   // Each stand in comes with how many times as often it shows up.
   const tokens = [];
   if (has("1")) tokens.push([() => num(Math.random() < 0.7 ? 99 : 2026), 1]);
@@ -5758,7 +5764,7 @@ function decorate(words, s, adaptive, boost = null) {
       return `${a}+${b}=${a + b}`;
     }, up("+=")]);
   } else if (has("+")) tokens.push([() => `${num(9)}+${num(9)}`, up("+")]);
-  else if (has("=")) tokens.push([() => `${pickFrom(["x", "y", "n", "a", "b"])}=${num(20)}`, up("=")]);
+  else if (has("=") && unknowns.length) tokens.push([() => `${pickFrom(unknowns)}=${num(20)}`, up("=")]);
   if (has("^")) tokens.push([() => `${num(9)}^${num(3)}`, up("^")]);
   if (has("&")) tokens.push([() => "&", up("&")]);
   const weights = tokens.reduce((sum, [, times]) => sum + times, 0);
