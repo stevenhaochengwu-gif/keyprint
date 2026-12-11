@@ -2080,12 +2080,13 @@ label.row { cursor: pointer; }
 }
 
 /* On a phone Step up's dots, the word count, the three language buttons and the zoom buttons
-   leave the line that shows how far you are little room, so they sit closer. */
+   leave the line that shows how far you are little room, so they sit closer. Each language
+   button stays at least 24px wide, so a tap on one never lands on its neighbor. */
 @media (max-width: 479px) {
   .board-foot { gap: 10px; }
   .pips { gap: 3px; margin-left: -4px; }
   .lang { gap: 0; }
-  .lang button { padding: 2px 4px; }
+  .lang button { padding: 2px 4px; min-width: 24px; }
 }
 
 @media (max-width: 359px) {
@@ -2685,7 +2686,7 @@ label.row { cursor: pointer; }
         <div class="row">
           <div class="row-text">
             <span class="row-label">Language</span>
-            <span class="row-hint">Chinese tests are everyday words in Simplified Chinese, typed with a pinyin input method like the one on your computer or phone. Their speeds are in characters per minute. Typewriter tests are English typed as on an Olivetti Underwood 21. It has no 1, so that's a lowercase l, and no exclamation mark, so that's an apostrophe, then back, its backspace, then a period over it. On a keyboard each of your keys types what the typewriter's key in its place does, so back is where your 1 is, and on a touch screen's own keyboard back is delete. Back never erases, so a wrong key stays wrong, and numbers and exclamation marks come along whenever Punctuation and symbols is on.</span>
+            <span class="row-hint">Chinese tests are everyday words in Simplified Chinese, typed with a pinyin input method like the one on your computer or phone. Their speeds are in characters per minute. Typewriter tests are English typed as on an Olivetti Underwood 21. It has no 1, so that's a lowercase l, and no exclamation mark, so that's an apostrophe, then back, its backspace, then a period over it. On a keyboard each of your keys types what the typewriter's key in its place does, so back is where your 1 is, and on a touch screen's own keyboard back is delete. Back never erases, so a wrong key stays wrong. Exclamation marks come along whenever Punctuation and symbols is on, and so do numbers, though Adaptive leaves them out until it unlocks l.</span>
           </div>
           <div class="seg" data-setting="language" role="group" aria-label="Language">
             <button type="button" data-value="en">English</button>
@@ -3179,7 +3180,7 @@ label.row { cursor: pointer; }
         <div class="row">
           <div class="row-text">
             <span class="row-label">Reset progress</span>
-            <span class="row-hint">Clears tests and letter speeds for the current layout.</span>
+            <span class="row-hint">Clears tests and letter speeds for the current layout, which on the typewriter is QWERTY.</span>
           </div>
           <button class="btn danger" type="button" id="resetBtn">Reset progress</button>
         </div>
@@ -3473,6 +3474,8 @@ const APP = {
   stepDownMax: 5,      // mistakes Down after can be set to at most, as many dots as fit beside the word count on a phone
   recordFrom: 10,      // words Step up's record has to be at before beating it gets the big moment, see finishLesson
   historyLimit: 1000,  // tests kept per layout
+  charDays: 3660,      // days of Characters typed kept, about ten years
+  oldTopUntil: 1796617243000, // ms, when version 9 gave Step up no top in place of 25 on the site, see hydrate
   detailTests: 300,    // newest tests per layout that keep every keystroke for the Analysis tab
   detailChars: 120000, // characters of text those tests may keep per layout, newest first
   leftDetail: 15000,   // characters of keystroke detail a left copy may carry, newest tests first
@@ -3745,9 +3748,12 @@ function newProfile() {
   return { unlocked: state.settings.startKeys, keys: {}, history: [], customPos: 0, resetAt: 0 };
 }
 
-// Every keyboard layout keeps its own letter speeds, unlocks and test history.
-function profile() {
-  const id = state.settings.layout;
+// Every keyboard layout keeps its own letter speeds, unlocks and test history. The typewriter
+// is a QWERTY machine whose keys go by place, so on any layout its tests are kept with QWERTY's,
+// whose letters sit where its letters do. The Analysis tab and Practice these are always about
+// your own layout's English tests, so they ask for profile(layout).
+const profileId = () => (twOn() ? "qwerty" : state.settings.layout);
+function profile(id = profileId()) {
   if (!state.profiles[id]) state.profiles[id] = newProfile();
   return state.profiles[id];
 }
@@ -3867,6 +3873,10 @@ function scheduleSave(delay = 400) {
 // When the page is hidden or closed, save right away instead of waiting on a timer.
 function flushSaves() {
   if (!ready) return;
+  // A page that's hidden may never run again, so the test under way adds what it has typed to
+  // Characters typed now, as its time is already in Typing time.
+  const L = lesson;
+  if (L && !L.counted && !L.done && L.start && countChars(L, typedUpto(L))) localDirty = true;
   if (saveTimer || localDirty) {
     clearTimeout(saveTimer);
     saveTimer = 0;
@@ -5021,6 +5031,9 @@ function hydrate(saved) {
     // Version 8 starts on Step up, which grows a word with each perfect test.
     s.mode = "step";
   }
+  // The top Step up had when this was saved. Step up's record below needs it, since a day that
+  // ended on a perfect test at the old top of 25 went no further.
+  const topThen = topWords(s);
   if (from < 9 && s.stepStart === 4 && s.stepTop === 25) {
     // Version 9 starts Step up at one word with no top, a challenge with no end, so a save
     // still on the old start and top moves to the new ones.
@@ -5102,10 +5115,10 @@ function hydrate(saved) {
   state.step = st && typeof st.day === "string"
     ? { day: st.day, words: Math.max(0, Math.round(st.words) || 0), at: clamp(Math.round(st.at) || 0, 0, Date.now() + 86400000) }
     : { day: "", words: 0, at: 0 };
-  // The characters typed on each day, and Step up's record, the most words Step up reached on
-  // each day and the most it ever reached (best, which outlasts the days kept here). The tests
-  // in the record and the step add what they show, so a save from before these were kept, or
-  // one a page from before them wrote, starts from what its tests typed and how far they went.
+  // Step up's record, the most words Step up reached on each day and the most it ever reached
+  // (best, which outlasts the days kept here), and the characters typed on each day. The tests
+  // in the record and the step add how far they went every time, so a save from before the
+  // record, or one a page from before it wrote, starts from the furthest it went.
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   state.reach = {};
   const reached = (day, words) => {
@@ -5125,8 +5138,10 @@ function hydrate(saved) {
     }
   }
   // A perfect Step up test took Step up a word further, which the test after it that day shows.
-  // The day's last one has none after it, so it counts a word more, unless an earlier perfect
-  // test that day had the same length, which shows Step up was at its top then.
+  // The day's last one has none after it, so it counts a word more, up to the top the save
+  // had, unless an earlier perfect test that day had the same length, which shows Step up was
+  // at a top then. Before version 9 the top was 25 unless you set another, so a save with no
+  // top now counts a test from then only up to 25.
   steps.sort((a, b) => a.ts - b.ts);
   const days = new Map();
   for (const t of steps) {
@@ -5137,20 +5152,19 @@ function hydrate(saved) {
     days.set(t.day, d);
   }
   for (const [day, d] of days) {
-    if (d.last.perfect && !d.flat.has(d.last.words)) reached(day, Math.min(d.last.words + 1, topWords(s)));
+    const top = d.last.ts < APP.oldTopUntil && topThen >= APP.maxWords ? 25 : topThen;
+    if (d.last.perfect && !d.flat.has(d.last.words)) reached(day, Math.min(d.last.words + 1, top));
   }
   reached(state.step.day, state.step.words);
   state.best = Math.max(clamp(Math.round(Number(saved.best)) || 0, 0, APP.maxWords), ...Object.values(state.reach));
   state.reach = Object.fromEntries(Object.entries(state.reach).sort().slice(-400));
-  // Each day keeps the larger of its count and what its tests show, since the tests in the record
-  // can include some from another device that the count never saw.
-  state.chars = {};
-  const counted = saved.chars && typeof saved.chars === "object" ? saved.chars : {};
-  for (const day of new Set([...Object.keys(counted), ...Object.keys(typedOn)])) {
-    const n = Math.max(clamp(Math.round(Number(counted[day])) || 0, 0, 1e9), typedOn[day] || 0);
-    if (DAY.test(day) && n > 0) state.chars[day] = n;
-  }
-  state.chars = Object.fromEntries(Object.entries(state.chars).sort().slice(-400));
+  // A save with no count yet, from before it was kept, starts from what its tests typed. That
+  // happens only once. A test's day depends on the time zone the page is in, so folding them in
+  // again later could count a test on one day and again on the next.
+  const counted = Object.entries(saved.chars && typeof saved.chars === "object" ? saved.chars : {})
+    .map(([day, n]) => [day, clamp(Math.round(Number(n)) || 0, 0, 1e9)])
+    .filter(([day, n]) => DAY.test(day) && n > 0);
+  state.chars = Object.fromEntries((counted.length ? counted : Object.entries(typedOn)).sort().slice(-APP.charDays));
   state.restoredAt = Number(saved.restoredAt) || 0;
   // Practice these switches Chinese and Typewriter off and isn't saved, so a copy saved during
   // it comes back in the language it left. A drill still on here keeps going in English, and
@@ -6030,8 +6044,8 @@ function weakLetters(p, s) {
   const h = p.history;
   const key = `${h.length}|${h.length ? h[h.length - 1].ts : 0}|${s.targetWpm}|${s.wordPool}`;
   if (weakCache && weakCache.p === p && weakCache.key === key) return weakCache.list;
-  const before = weakCache && weakCache.layout === s.layout ? weakCache.list : [];
-  weakCache = { p, key, layout: s.layout, list: rankWeak(p, s, before) };
+  const before = weakCache && weakCache.layout === profileId() ? weakCache.list : [];
+  weakCache = { p, key, layout: profileId(), list: rankWeak(p, s, before) };
   return weakCache.list;
 }
 
@@ -6275,8 +6289,8 @@ function weakMarks(p, s) {
   const h = p.history;
   const key = `${h.length}|${h.length ? h[h.length - 1].ts : 0}|${s.punctuation ? s.marks : ""}`;
   if (weakMarkCache && weakMarkCache.p === p && weakMarkCache.key === key) return weakMarkCache.list;
-  const before = weakMarkCache && weakMarkCache.layout === s.layout ? weakMarkCache.list : [];
-  weakMarkCache = { p, key, layout: s.layout, list: rankWeakMarks(p, s, before) };
+  const before = weakMarkCache && weakMarkCache.layout === profileId() ? weakMarkCache.list : [];
+  weakMarkCache = { p, key, layout: profileId(), list: rankWeakMarks(p, s, before) };
   return weakMarkCache.list;
 }
 
@@ -6471,13 +6485,29 @@ function addClean(ms) {
   state.clean[day] = (state.clean[day] || 0) + ms;
 }
 
-// The characters you type, for Progress. Every test and every try that ends early adds the
-// characters it typed, and so do the words you write in Write. Characters that came in all at
-// once, like a paste, weren't typed.
+// The characters you type, for Progress. Every test adds the characters it typed (see
+// countChars), whether it's finished, ends early or is left when the page goes, and so do the
+// words you write in Write.
 function addChars(n) {
   if (!(n > 0)) return;
   const day = dayKey();
   state.chars[day] = (state.chars[day] || 0) + n;
+}
+
+// How far a test got, for one that ends before its last letter. A typewriter's carriage can go
+// back, so its test counts up to the furthest place it reached.
+const typedUpto = (L) => (L.tw ? Math.min(L.text.length, L.far) : Math.min(L.text.length, L.pos + (L.errAt[L.pos] ? 1 : 0)));
+
+// Adds a test's characters up to upto, leaving out any it already added (charsIn), so a test
+// counted when the page was hidden partway only adds the rest later. A run of characters that
+// came in all at once, like a paste, wasn't typed, though a first key on its own was (on a
+// phone every letter comes in as a run of one). Says whether it added any.
+function countChars(L, upto) {
+  const n = upto - (L.untimed > 1 ? Math.min(upto, L.untimed) : 0);
+  if (n <= L.charsIn) return false;
+  addChars(n - L.charsIn);
+  L.charsIn = n;
+  return true;
 }
 
 // A test that ends before the last letter, from a mistake in One mistake restarts or from
@@ -6485,18 +6515,13 @@ function addChars(n) {
 function keepPartial(L) {
   if (!L || L.counted || !L.start) return;
   L.counted = true;
-  // A typewriter's carriage can go back, so its test counts up to the furthest place it reached.
-  const upto = L.tw ? Math.min(L.text.length, L.far) : Math.min(L.text.length, L.pos + (L.errAt[L.pos] ? 1 : 0));
+  const upto = typedUpto(L);
   if (!upto) return;
-  addChars(upto - Math.min(upto, L.untimed));
-  if (ownLetters(L)) applyKeyStats(state.profiles[L.layout] || profile(), L, upto);
+  countChars(L, upto);
+  applyKeyStats(profile(L.layout), L, upto);
   holdPartial(L, upto);
   scheduleSave();
 }
-
-// The typewriter's keys sit at QWERTY's places, so on another layout its letters are moves of
-// another keyboard and say nothing about yours. Its tests there keep no letter stats.
-const ownLetters = (L) => !L.tw || L.layout === "qwerty";
 
 // Step up starts each day at stepStart words and grows by a word with every perfect test,
 // up to stepTop, or with no top (0, the default) as far as a test can go. A test with stepDown
@@ -6588,11 +6613,11 @@ function newLesson(attempt = 1) {
 // exclamation mark always come along while Punctuation and symbols is on, since a 1 and an
 // exclamation mark, which have no keys of their own, are what typing on one is about. Adaptive
 // keeps to the letters you've unlocked, and a 1 is struck with an l, so its tests have no
-// numbers until l is unlocked.
+// numbers until l is unlocked, and none of the marks that are written with them either.
 function twSettings(s) {
   if (!s.punctuation) return s;
   const ones = s.mode !== "adaptive" || APP.letterOrder.indexOf("l") < profile().unlocked;
-  const marks = [...new Set([...s.marks, "1", "!"])].filter((m) => TW_MARKS.includes(m) && (ones || m !== "1"));
+  const marks = [...new Set([...s.marks, "1", "!"])].filter((m) => TW_MARKS.includes(m) && (ones || !"1%$+=^".includes(m)));
   return { ...s, marks: marks.join("") };
 }
 
@@ -6699,7 +6724,7 @@ function startLesson(text, attempt = 1, drill = null, zh = null, passage = null)
     afterBackspace: false,
     done: false,
     mode,
-    layout: state.settings.layout,
+    layout: tw ? "qwerty" : state.settings.layout, // the profile it's kept with, see profileId
     drill,
     zh,
     tw,             // typed as on a typewriter, see strike
@@ -6708,6 +6733,7 @@ function startLesson(text, attempt = 1, drill = null, zh = null, passage = null)
     far: 0,         // the furthest place the carriage reached, since it can go back
     warm,           // a warm-up test in Write, whose typing time counts toward the warm-up
     counted: false, // true once this test's letters are in the stats
+    charsIn: 0,     // characters of it already in Characters typed, see countChars
   };
   el.boardEmpty.hidden = true;
   el.textWindow.hidden = false;
@@ -7041,10 +7067,23 @@ function twNext(L) {
   return [...need].find((ch) => !got.includes(ch)) || " ";
 }
 
+// Whether your typewriter keys go by place, as a keyboard's do, or type what they show, as a
+// phone's on-screen keyboard does, where back is its delete key and a 1 and an exclamation
+// mark are typed as the typewriter makes them. Until a key says which, a touch screen is taken
+// to have only its on-screen keyboard, and a tablet with a keyboard attached shows its first key.
+let twTyped = ""; // "place" or "text" once a key has come
+const twPlaces = () => (twTyped ? twTyped === "place" : !coarse());
+function noteTwTyped(way) {
+  if (twTyped === way) return;
+  twTyped = way;
+  renderKeyNote();
+  renderFocus();
+}
+
 function finishLesson() {
   const L = lesson;
   const s = state.settings;
-  const p = profile();
+  const p = profile(L.layout);
   L.done = true;
   // A warm-up question in Write is there to be thought about, so a pause to think in the
   // middle of one isn't held against its speed. Its time is its typing time, which leaves out
@@ -7057,9 +7096,8 @@ function finishLesson() {
   const chars = L.text.length - (L.zh ? L.untimed : Math.max(1, L.untimed));
   const wpm = chars > 0 ? chars / 5 / (dur / 60000) : 0;
   const acc = L.strokes ? (L.strokes - L.errors) / L.strokes : 1;
-  const letters = ownLetters(L);
-  if (letters) applyKeyStats(p, L);
-  addChars(L.text.length - L.untimed);
+  applyKeyStats(p, L);
+  countChars(L, L.text.length);
   L.counted = true;
   // A test with no time to count, like one that came in all at once, has no speed, so it isn't
   // saved as a test, where a speed of 0 would pull your figures down. What it does for Step up
@@ -7067,7 +7105,7 @@ function finishLesson() {
   const timed = chars > 0;
   if (timed) {
     // A Chinese test has no letters of its own, so it keeps no letter detail or keystrokes, and
-    // a Typewriter test keeps its letters, on QWERTY only (see ownLetters), but not its
+    // a Typewriter test keeps its letters, with QWERTY's (see profileId), but not its
     // keystrokes, which were the typewriter's keys and not your keyboard's. Unfinished English
     // attempts wait for the next English test.
     const english = !L.zh && !L.tw;
@@ -7083,7 +7121,7 @@ function finishLesson() {
       words: L.words,
       mode: L.mode,
       tries: L.attempt,
-      ...(L.zh ? { lang: "zh" } : L.tw ? { lang: "typewriter", ...(letters ? testDetail(L) : {}) } : testDetail(L)),
+      ...(L.zh ? { lang: "zh" } : L.tw ? { lang: "typewriter", ...testDetail(L) } : testDetail(L)),
       ...(detailParts.length ? joinDetail(detailParts) : {}),
     });
     if (p.history.length > APP.historyLimit) p.history.splice(0, p.history.length - APP.historyLimit);
@@ -7092,7 +7130,7 @@ function finishLesson() {
   if (L.errors === 0 && L.active > 0) addClean(L.active);
 
   let unlocked = null;
-  if (L.mode === "adaptive" && letters && canUnlock(p, s)) {
+  if (L.mode === "adaptive" && canUnlock(p, s)) {
     unlocked = APP.letterOrder[p.unlocked];
     p.unlocked += 1;
   }
@@ -7598,8 +7636,11 @@ function renderFocus() {
     el.focusDetail.hidden = false;
     el.focusDetail.classList.add("chips");
     el.focusTitle.replaceChildren("Typewriter, ", node("strong", null, `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`));
-    el.focusDetail.replaceChildren(twHow("1", ["l"]), twHow("!", ["'", "back", "."]));
-    el.focus.title = "The typewriter has no 1 or exclamation mark key. Its backspace, back, sits where your keyboard has its 1, and it erases nothing, so a wrong key stays wrong.";
+    const places = twPlaces();
+    el.focusDetail.replaceChildren(twHow("1", ["l"]), twHow("!", ["'", places ? "back" : "delete", "."]));
+    el.focus.title = places
+      ? "The typewriter has no 1 or exclamation mark key. Its backspace, back, sits where your keyboard has its 1, and it erases nothing, so a wrong key stays wrong."
+      : "The typewriter has no 1 or exclamation mark key, and it erases nothing, so delete only moves back and a wrong key stays wrong.";
     return;
   }
   if (zhOn()) {
@@ -9529,12 +9570,12 @@ function renderKeyNote() {
   if (lesson && lesson.tw) {
     // Only a typewriter test types as the typewriter does. Write's box and your piece are
     // ordinary text, typed with your own keys. A phone's keyboard types what it shows, so there
-    // the note says what to type, and its delete is back. Adaptive still says which letter
-    // comes next, where the typewriter's letters are yours (see ownLetters).
-    const next = s.mode === "adaptive" && ownLetters(lesson) ? APP.letterOrder[p.unlocked] : "";
-    const how = coarse()
-      ? "Type a 1 as an l, and an exclamation mark as an apostrophe, delete, then a period. Delete only moves back."
-      : "Your keys type as the typewriter's keys in their places, and back erases nothing.";
+    // the note says what to type, and its delete is back (see twPlaces). Adaptive still says
+    // which letter comes next.
+    const next = s.mode === "adaptive" ? APP.letterOrder[p.unlocked] : "";
+    const how = twPlaces()
+      ? "Your keys type as the typewriter's keys in their places, and back erases nothing."
+      : "Type a 1 as an l, and an exclamation mark as an apostrophe, delete, then a period. Delete only moves back.";
     el.keyNote.textContent = next ? `Next letter ${next}. ${how}` : how;
     return;
   }
@@ -11784,7 +11825,7 @@ function welcomeSteps() {
   const next = passagesOn(s) ? "the next passage" : "new text";
   const tap = touch ? "Tap the text to bring up your keyboard, then type" : "Type";
   const tw = twOn();
-  const back = touch ? "delete" : "back"; // the typewriter's backspace, which a phone's keyboard calls delete
+  const back = twPlaces() ? "back" : "delete"; // the typewriter's backspace, which a phone's keyboard calls delete
   let lead = `${tap} ${touch ? "it" : "the text"} as you see it.`;
   if (zh) lead = `${tap} each word with your Chinese input method${s.pinyin ? ", spelling out the pinyin above it" : ""}.`;
   else if (tw) lead = `${tap} the text as on your typewriter, a 1 as a lowercase l and an exclamation mark as an apostrophe, then ${back}, then a period over it.`;
@@ -11831,7 +11872,8 @@ function welcomeSteps() {
   let way = writing ? "delete" : s.mistakes;
   if (tw) way = "typewriter";
   let more = "You can pick another way under Mistakes in Settings.";
-  if (tw) more = s.suddenDeath && !writing ? "One mistake restarts is on too, so outside My text any wrong key starts a new test." : "English tests follow Mistakes in Settings.";
+  if (tw && writing) more = "Write's warm-up never restarts on a mistake, and in English it uses Backspace to delete.";
+  else if (tw) more = s.suddenDeath ? "One mistake restarts is on too, so outside My text any wrong key starts a new test." : "English tests follow Mistakes in Settings.";
   else if (writing) more = "Write's warm-up always works this way and never restarts on a mistake. Your other tests follow Mistakes in Settings.";
   else if (s.suddenDeath) more = "One mistake restarts is on too, so outside My text and Write's warm-up any wrong key starts a new test.";
   // Extra practice for weak keys only shapes English Step up and Words tests. Someone new
@@ -13363,7 +13405,7 @@ function drawFreq() {
 
 // Your keyboard for the heatmap, laid out like the one on the practice page.
 function heatKeys(W, H) {
-  const rows = LAYOUTS[state.settings.layout].rows;
+  const rows = LAYOUTS[profileId()].rows;
   const U = Math.min((W - 4) / 15, (H - 4) / 5);
   const x0 = (W - U * 15) / 2;
   const y0 = (H - U * 5) / 2;
@@ -14048,7 +14090,7 @@ const rateFigure = (name, t, min) => figure(name, t && t.n >= min ? fmtPct(rateO
 
 function renderAnalysis() {
   const s = state.settings;
-  const p = profile();
+  const p = profile(s.layout); // your own layout's English tests, on the typewriter too
   const A = analyze(p.history, s);
   analysisNow = A;
   const layout = LAYOUTS[s.layout].name;
@@ -14059,8 +14101,20 @@ function renderAnalysis() {
     const left = ANALYSIS_MIN.tests - A.tests;
     const more = `${left} more ${left === 1 ? "test" : "tests"}`;
     el.anaSub.textContent = `Each keyboard layout keeps its own record, and your ${layout} analysis starts after ${ANALYSIS_MIN.tests} tests.`;
+    // Tests in My text, in Chinese and on the typewriter keep no keys by design, and English
+    // tests from before every key was kept have none either.
+    const own = p.history.filter((e) => langOf(e) === "en" && e.mode !== "custom");
+    const kinds = [
+      p.history.some((e) => langOf(e) === "en" && e.mode === "custom") ? "My text" : "",
+      p.history.some((e) => langOf(e) === "zh") ? "Chinese" : "",
+      p.history.some((e) => langOf(e) === "typewriter") ? "Typewriter" : "",
+    ].filter(Boolean);
+    const named = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]}` : kinds[0];
     if (!p.history.length) {
       el.anaEmptyText.textContent = `Finish ${more} and this page shows which keys, switches and fingers your mistakes come from, then builds a test to practice them.`;
+    } else if (!A.tests && !own.length) {
+      const where = named === "My text" ? "of another kind" : `in English${kinds.includes("My text") ? ", outside My text," : ""}`;
+      el.anaEmptyText.textContent = `${named} tests don't keep every key, so they can't show here. Finish ${more} ${where} and your analysis fills in.`;
     } else if (!A.tests) {
       el.anaEmptyText.textContent = `Your tests so far were saved before every key was kept, so they can't show here. Finish ${more} and your analysis fills in.`;
     } else {
@@ -14336,7 +14390,7 @@ function renderAnaRecent(A) {
 // keeps it.
 function startDrill() {
   if (!ready) return;
-  const A = analysisNow || analyze(profile().history, state.settings);
+  const A = analysisNow || analyze(profile(state.settings.layout).history, state.settings);
   const plan = drillPlan(A);
   if (!plan.keys.length && !plan.pairs.length) return;
   const away = state.settings.language === "en" ? "" : state.settings.language;
@@ -14635,7 +14689,8 @@ function syncSettingsUI(force = false) {
   $("#out-targetWpm").textContent = `${fmtSpeed(s.targetWpm)} ${unitLabel()}`;
   $("#out-startKeys").textContent = `${s.startKeys} letters`;
   const p = profile();
-  el.unlockHint.textContent = `${p.unlocked} of ${APP.letterOrder.length} letters are unlocked for ${LAYOUTS[s.layout].name}.`;
+  const kept = twOn() ? "for QWERTY, the typewriter's layout" : `for ${LAYOUTS[s.layout].name}`;
+  el.unlockHint.textContent = `${p.unlocked} of ${APP.letterOrder.length} letters are unlocked ${kept}.`;
   el.unlockNext.disabled = p.unlocked >= APP.letterOrder.length;
 }
 
@@ -14945,8 +15000,12 @@ function onResetClick() {
   }
   disarmReset();
   // A test half typed belongs to the record that's going, so its keys stay out of the new one.
-  if (lesson) lesson.counted = true;
-  state.profiles[state.settings.layout] = { ...newProfile(), resetAt: Date.now() };
+  // Characters typed isn't part of that record, so it keeps what the test typed.
+  if (lesson) {
+    if (!lesson.counted && lesson.start) countChars(lesson, typedUpto(lesson));
+    lesson.counted = true;
+  }
+  state.profiles[profileId()] = { ...newProfile(), resetAt: Date.now() }; // the record on show, QWERTY's on the typewriter
   buildKeyboard();
   renderPractice();
   syncSettingsUI();
@@ -16818,6 +16877,7 @@ function onKeyDown(e) {
     e.preventDefault();
     if (e.repeat) return;
     if (document.activeElement !== el.sink) focusSink();
+    noteTwTyped(CODE_POS[e.code] || e.code === "Space" ? "place" : "text");
     if (ch === "\b") backspace();
     else strike(ch);
     return;
@@ -16854,6 +16914,7 @@ function onSinkInput() {
     if (!followInput("zh")) setInputNote(ZH_NOTE);
     return;
   }
+  if (lesson && lesson.tw) noteTwTyped("text"); // a phone's keyboard, which types what it shows
   typeRun(v, false);
 }
 
