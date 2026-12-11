@@ -4117,8 +4117,14 @@ const hasChars = (copy) => Object.entries((copy && copy.chars && typeof copy.cha
 // a full history, or, for a copy a browser left as it went away (leftAt), which holds only the
 // tests it hadn't saved yet, from a day it counts. Nothing says which of them it counted, so
 // on each day they only add what's more than the count holds beyond the tests the counted copy
-// still has. A day then never counts the same test twice, and a test the count never had
-// still joins when that day's count is all the counted copy's own tests.
+// still has, which keeps a test a Reset progress took away from being counted again, while a
+// test the count never had still joins when that day's count is all the counted copy's own
+// tests. It's an estimate. Typing that day that never became a test (a try left early, Write)
+// keeps as much of them out, and a test here pasted into after its first key, whose paste
+// charsOf counts and the count doesn't, lets as much back in. Copies with no count come from
+// pages from before the count (or are left copies that counted nothing in their three days,
+// whose tests the main copy hasn't counted), so that only matters on days one of those older
+// pages could still save.
 function joinChars(out, counted) {
   const slim = Boolean(counted.leftAt);
   const dayOf = (e) => dayKey(new Date(Number(e.ts)));
@@ -4495,10 +4501,13 @@ async function readCloud(known) {
 }
 
 // Folds in each left copy that is newer than the last one merged from that browser, and
-// notes it, so a copy that stays in the cloud is only ever merged once.
+// notes it, so a copy that stays in the cloud is only ever merged once. The copies with a count
+// of the characters typed go first, newest first among them as before (the sort is stable), so
+// the tests a copy from a page from before the count holds join on top of what the others
+// counted, whichever browser went away last (see joinChars).
 function foldLeft(base, left, keepMine) {
   let out = base;
-  for (const [id, copy] of left) {
+  for (const [id, copy] of [...left].sort((a, b) => hasChars(b[1]) - hasChars(a[1]))) {
     const d = ((out && out.devices) || []).find((x) => x && x.id === id);
     if ((Number(copy.leftAt) || 0) <= (d ? d.left : 0)) continue;
     out = mergeSaves(out, copy, keepMine);
@@ -6106,17 +6115,20 @@ function canUnlock(p, s) {
 // the next test all share it. Each ranking starts from the letters that record named the time
 // before (weakBefore, by profile id), so what's named only moves when your typing does (see
 // weakest), and a trip to another layout, or to the typewriter, which keeps QWERTY's record,
-// doesn't start it over.
+// doesn't start it over. A list is kept with the resetAt of the record it was made for, so once
+// a Reset progress starts that record over, here or in another tab or on another device whose
+// copy merges in, none of the keys the old record named is held on to in the new one.
 let weakCache = null; // { p, key, list }
-let weakBefore = {};
+let weakBefore = {}; // { at, list } by profile id, with at the record's resetAt
+const keptList = (kept, p) => (kept && kept.at === p.resetAt ? kept.list : []);
 
 function weakLetters(p, s) {
   const h = p.history;
   const key = `${h.length}|${h.length ? h[h.length - 1].ts : 0}|${s.targetWpm}|${s.wordPool}`;
   if (weakCache && weakCache.p === p && weakCache.key === key) return weakCache.list;
   const id = profileId();
-  weakCache = { p, key, list: rankWeak(p, s, weakBefore[id] || []) };
-  weakBefore[id] = weakCache.list;
+  weakCache = { p, key, list: rankWeak(p, s, keptList(weakBefore[id], p)) };
+  weakBefore[id] = { at: p.resetAt, list: weakCache.list };
   return weakCache.list;
 }
 
@@ -6362,8 +6374,8 @@ function weakMarks(p, s) {
   const key = `${h.length}|${h.length ? h[h.length - 1].ts : 0}|${s.punctuation ? s.marks : ""}`;
   if (weakMarkCache && weakMarkCache.p === p && weakMarkCache.key === key) return weakMarkCache.list;
   const id = profileId();
-  weakMarkCache = { p, key, list: rankWeakMarks(p, s, weakMarkBefore[id] || []) };
-  weakMarkBefore[id] = weakMarkCache.list;
+  weakMarkCache = { p, key, list: rankWeakMarks(p, s, keptList(weakMarkBefore[id], p)) };
+  weakMarkBefore[id] = { at: p.resetAt, list: weakMarkCache.list };
   return weakMarkCache.list;
 }
 
@@ -6703,14 +6715,18 @@ function twSettings(s) {
   return { ...s, marks: marks.join("") };
 }
 
-// Which of the two the typewriter has no key for, a 1 and an exclamation mark, the tests can
-// hold, so the page only says how to type those. A test made from words holds the marks
-// twSettings gives it, and My text and Write's questions, typed as they're written, hold what
-// the one on screen holds.
-function twMakes(L) {
-  if (L && (L.passage || L.warm)) return ["1", "!"].filter((ch) => L.text.includes(ch));
-  const t = twSettings(state.settings);
-  return t.punctuation ? ["1", "!"].filter((ch) => t.marks.includes(ch)) : [];
+// Which of the two the typewriter has no key for, a 1 and an exclamation mark, a test can
+// hold, so the page only says how to type those. In Step up and Words that goes by the kind of
+// test, the marks twSettings gives it and its n words, since a number only ever takes the place
+// of a word in the middle (see decorate), so a test of one or two words holds none. That stays
+// the same from one test to the next, as the line above the text should. Every other test goes
+// by the one on screen, L. My text and Write's questions are typed as they're written, and the
+// letters Adaptive has unlocked can change under a test when progress merges in.
+function twMakes(L, n) {
+  const s = state.settings;
+  if (L && s.mode !== "step" && s.mode !== "words") return ["1", "!"].filter((ch) => L.text.includes(ch));
+  const t = twSettings(s);
+  return t.punctuation ? ["1", "!"].filter((ch) => t.marks.includes(ch) && (ch !== "1" || n >= 3)) : [];
 }
 
 // How to type them, in words, with the key that goes back as the keyboard on screen names it.
@@ -7740,8 +7756,10 @@ function renderFocus() {
     el.focusDetail.classList.add("chips");
     el.focusTitle.replaceChildren("Typewriter, ", node("strong", null, `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`));
     const places = twPlaces();
-    // Only the ones the tests can hold, so none with Punctuation and symbols off.
-    const makes = twMakes(null);
+    // Only the ones a test of its length can hold, so none with Punctuation and symbols off,
+    // and no 1 in a test of one or two words. The length is the test on screen's, which a merge
+    // that moves Step up along doesn't change, so the chips agree with the note under the keys.
+    const makes = twMakes(null, lesson && lesson.tw ? lesson.words : n);
     el.focusDetail.hidden = !makes.length;
     el.focusDetail.replaceChildren(...makes.map((ch) => (ch === "1" ? twHow("1", ["l"]) : twHow("!", ["'", places ? "back" : "delete", "."]))));
     el.focus.title = places
@@ -9677,7 +9695,7 @@ function renderKeyNote() {
     const next = s.mode === "adaptive" ? APP.letterOrder[p.unlocked] : "";
     const shown = s.mode === "words" || s.mode === "step";
     const places = twPlaces();
-    const make = twHowText(twMakes(lesson), places ? "back" : "delete");
+    const make = twHowText(twMakes(lesson, lesson.words), places ? "back" : "delete");
     const how = places
       ? `Your keys type as the typewriter's keys in their places, and back erases nothing.${shown || !make ? "" : ` ${make}`}`
       : make ? `${make} Delete only moves back.` : "Delete only moves back, since the typewriter erases nothing.";
@@ -15132,12 +15150,9 @@ function onResetClick() {
     lesson.counted = true;
   }
   const now = Date.now();
-  state.profiles[profileId()] = { ...newProfile(), resetAt: now, lastReset: now }; // the record on show, QWERTY's on the typewriter
-  // The weak keys that record named go with it, so none of them is held on to in the new one.
-  delete weakBefore[profileId()];
-  delete weakMarkBefore[profileId()];
-  weakCache = null;
-  weakMarkCache = null;
+  // The record on show, QWERTY's on the typewriter. Its new resetAt also lets the weak keys the
+  // old one named go (see keptList).
+  state.profiles[profileId()] = { ...newProfile(), resetAt: now, lastReset: now };
   buildKeyboard();
   renderPractice();
   syncSettingsUI();
