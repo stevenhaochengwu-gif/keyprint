@@ -5758,7 +5758,14 @@ function decorate(words, s, adaptive, boost = null) {
       return `${a}+${b}=${a + b}`;
     }, up("+=")]);
   } else if (has("+")) tokens.push([() => `${num(9)}+${num(9)}`, up("+")]);
-  else if (has("=")) tokens.push([() => `${pickFrom(["x", "y", "n", "a", "b"])}=${num(20)}`, up("=")]);
+  else if (has("=")) {
+    // An Adaptive test keeps to the letters you've unlocked, so the letter before the equals
+    // sign is one of those. Start keys always unlocks a, since its lowest is 3, but a saved
+    // profile can hold fewer letters, and with none of these unlocked the test goes without
+    // this stand in.
+    const names = ["x", "y", "n", "a", "b"].filter((ch) => !adaptive || APP.letterOrder.indexOf(ch) < profile().unlocked);
+    if (names.length) tokens.push([() => `${pickFrom(names)}=${num(20)}`, up("=")]);
+  }
   if (has("^")) tokens.push([() => `${num(9)}^${num(3)}`, up("^")]);
   if (has("&")) tokens.push([() => "&", up("&")]);
   const weights = tokens.reduce((sum, [, times]) => sum + times, 0);
